@@ -3,8 +3,8 @@ import type { NextConfig } from "next";
 function contentSecurityPolicy() {
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const posthog = process.env.NEXT_PUBLIC_POSTHOG_HOST;
-  const connect = ["'self'", supabase, posthog, "https://*.supabase.co", "https://*.posthog.com", "https://*.i.posthog.com", "https://challenges.cloudflare.com"].filter(Boolean);
-  const scripts = ["'self'", "'unsafe-inline'", "https://*.posthog.com", "https://*.i.posthog.com", "https://challenges.cloudflare.com"];
+  const connect = ["'self'", "https://production.plaid.com", "https://sandbox.plaid.com", supabase, posthog, "https://*.supabase.co", "https://*.posthog.com", "https://*.i.posthog.com", "https://challenges.cloudflare.com"].filter(Boolean);
+  const scripts = ["'self'", "'unsafe-inline'", "https://*.posthog.com", "https://*.i.posthog.com", "https://challenges.cloudflare.com", "https://cdn.plaid.com"];
   if (process.env.NODE_ENV !== "production") scripts.push("'unsafe-eval'");
   return [
     "default-src 'self'",
@@ -13,7 +13,7 @@ function contentSecurityPolicy() {
     "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src ${connect.join(" ")}`,
-    "frame-src https://challenges.cloudflare.com",
+    "frame-src https://challenges.cloudflare.com https://cdn.plaid.com",
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

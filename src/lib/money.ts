@@ -8,8 +8,9 @@ export function formatMoney(amount: number, hide = false): string {
 }
 
 export function checkingBalance(accounts: Account[]): number {
+  const linked = accounts.some((account) => account.type === "checking" && account.plaid_account_id);
   return accounts
-    .filter((account) => account.type === "checking" || account.type === "cash")
+    .filter((account) => account.type === "cash" || (account.type === "checking" && (!linked || Boolean(account.plaid_account_id))))
     .reduce((sum, account) => sum + account.balance, 0);
 }
 

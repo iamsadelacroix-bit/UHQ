@@ -7,6 +7,7 @@ import { useToday } from "@/lib/clock";
 import { dedupeImport, guessMapping, mapRows, parseCsv, type CsvMapping } from "@/lib/csv";
 import { nowIso, uid } from "@/lib/ids";
 import { bankDataStale, formatMoney, latestBankDate, nextPayday, safeToSpend, spentInRange } from "@/lib/money";
+import { BankConnect } from "@/components/bank-connect";
 import { PaydaySetup } from "@/components/payday-setup";
 import { useLife } from "@/lib/store";
 import { Button, Card, Empty, Field, ListRow, Modal, PageTitle, Progress, Tabs, inputClass } from "../ui";
@@ -51,6 +52,7 @@ export function MoneyOverviewScreen() {
         <PageTitle title="Money" />
         <MoneyNav current="/money" />
         <Empty title="Your money space is ready ✨ Add an account or import a statement to see what is safe to spend." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/money/transactions"><Button>+ Add now</Button></Link></div>} />
+        <div className="mt-3"><BankConnect /></div>
         {!data.settings.payday_cadence ? <PaydaySetup /> : null}
       </div>
     );
@@ -117,6 +119,7 @@ export function MoneyOverviewScreen() {
           <span className="text-sm font-semibold">{formatMoney(recent.amount, hide)}</span>
         </div>
       ) : null}
+      <BankConnect />
       <Card>
         <h2 className="font-heading text-xl">Accounts</h2>
         <p className="mt-1 text-sm text-[var(--muted)]">Tap a balance to update what you last saw elsewhere.</p>
@@ -455,12 +458,11 @@ export function TransactionsScreen() {
 
   return (
     <div>
-      <PageTitle title="Transactions" subtitle="CSV import is the free base. Plaid can be added later." />
+      <PageTitle title="Transactions" subtitle="Connect your bank from Money, or import a CSV." />
       <MoneyNav current="/money/transactions" />
       <Card className="mb-4">
         <Field label="Import CSV"><input className={inputClass} type="file" accept=".csv,text/csv" onChange={(e) => { const file = e.target.files?.[0]; if (file) void onFile(file); }} /></Field>
         {message ? <p className="mt-2 text-sm">{message}</p> : null}
-        <p className="mt-2 text-sm text-[var(--muted)]">Plaid Trial: not connected. Assistant sync uses the private import endpoint after setup.</p>
       </Card>
       {preview ? (
         <Card className="mb-4 grid gap-2">

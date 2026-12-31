@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { requireMember } from "@/lib/owner";
 import { clearLifeData, loadLifeData } from "@/lib/persist";
+import { removeItems } from "@/lib/plaid";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 export async function GET() {
@@ -21,6 +22,8 @@ export async function DELETE() {
   const service = createServiceSupabase();
   if (!service) return NextResponse.json({ error: "Account delete is unavailable." }, { status: 503 });
   try {
+    // Close bank connections first; if Plaid is down, deletion still goes ahead and the saved tokens are erased below.
+    await removeItems(service, member.user.id).catch(() => undefined);
     await clearLifeData(service, member.user.id);
     await service.from("coach_reports").delete().eq("user_id", member.user.id);
     const listed = await service.storage.from("documents").list(member.user.id);
