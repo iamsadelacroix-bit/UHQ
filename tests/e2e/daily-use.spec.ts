@@ -144,8 +144,8 @@ test("one spoken note lands in the planner, wellness and money", async ({ page }
   const spendable = async () => {
     await page.goto("/money");
     await expect(page.getByText(/^safe to spend today$/i)).toBeVisible();
-    const words = await page.locator("body").innerText();
-    return Number(words.match(/safe to spend today\s*\$([\d,.]+)/i)![1].replace(",", ""));
+    const words = await page.locator(".money-hero .amt").innerText();
+    return Number(words.replace(/[^\d.]/g, ""));
   };
   const before = await spendable();
   await page.getByRole("button", { name: "Just say it" }).click();
