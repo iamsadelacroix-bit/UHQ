@@ -1,33 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptLegalIfNeeded, dismissWelcomeTour } from "./legal";
+import { openAccount as open } from "./account";
 
-const ownerEmail = process.env.OWNER_EMAIL ?? "owner@example.com";
-const ownerPassword = process.env.OWNER_PASSWORD ?? "owner-pass-123";
 const greeting = /Good (morning|afternoon|evening|night)/;
 
 test.skip(!process.env.LIFEHQ_PROD, "a real account runs only against the local Supabase stand-in");
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 test.setTimeout(120000);
-
-async function open(page: Page) {
-  await page.goto("/sign-in");
-  await page.getByLabel("Email").fill(ownerEmail);
-  await page.getByLabel("Password").fill(ownerPassword);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL(/\/(setup|today|consent)/, { timeout: 20000 });
-  await acceptLegalIfNeeded(page);
-  await expect(page.getByRole("heading", { name: "Set up Life HQ" }).or(page.getByRole("heading", { name: greeting }))).toBeVisible({ timeout: 20000 });
-  if (await page.getByRole("heading", { name: "Set up Life HQ" }).isVisible().catch(() => false)) {
-    for (const step of ["Look", "Hubs", "Finish"]) {
-      await page.getByRole("button", { name: "Skip for now" }).click();
-      await expect(page.getByText(`: ${step}.`)).toBeVisible();
-    }
-    await page.getByRole("button", { name: "Finish" }).click();
-    await page.waitForURL(/\/today/, { timeout: 20000 });
-  }
-  await expect(page.getByRole("heading", { name: greeting })).toBeVisible();
-  await dismissWelcomeTour(page);
-}
 
 async function pagesKept(page: Page) {
   await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/__build"))), { timeout: 45000 }).toBe(true);

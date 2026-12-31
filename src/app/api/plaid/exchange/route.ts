@@ -16,7 +16,13 @@ export async function POST(request: Request) {
     if (institution && items.some((item) => item.institution === institution)) return fail(`${institution} is already connected.`, 400);
     const result = await plaidRequest<{ access_token: string; item_id: string }>("/item/public_token/exchange", { public_token: publicToken });
     items.push({ item_id: result.item_id, access_token: result.access_token, institution: institution || "Bank", cursor: null });
-    await saveItems(member.service, member.userId, items);
+    try {
+      await saveItems(member.service, member.userId, items);
+    } catch (error) {
+      // Don't leave a connection open at Plaid that Life HQ has no record of.
+      await plaidRequest("/item/remove", { access_token: result.access_token }).catch(() => undefined);
+      throw error;
+    }
     return NextResponse.json({ ok: true });
   } catch (error) {
     return fail(error instanceof PlaidError ? error.message : "Could not save the bank connection.", 502);

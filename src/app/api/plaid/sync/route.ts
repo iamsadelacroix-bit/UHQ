@@ -1,9 +1,11 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { resolveTimeZone, todayISO } from "@/lib/dates";
-import { loadItems, saveItems, syncItem } from "@/lib/plaid";
+import { syncBanks } from "@/lib/plaid";
 import { fail, plaidMember } from "@/lib/plaid-route";
 import { rateLimit } from "@/lib/rate-limit";
+
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const member = await plaidMember();
@@ -12,17 +14,8 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const today = todayISO(new Date(), resolveTimeZone(typeof body?.timezone === "string" ? body.timezone : undefined));
   try {
-    const items = await loadItems(member.service, member.userId);
-    const failed: string[] = [];
-    for (const item of items) {
-      try {
-        await syncItem(member.service, member.userId, item, today);
-      } catch {
-        failed.push(item.institution);
-      }
-    }
-    await saveItems(member.service, member.userId, items);
-    return NextResponse.json({ ok: failed.length === 0, failed });
+    const { failed, signIn } = await syncBanks(member.service, member.userId, today);
+    return NextResponse.json({ ok: !failed.length && !signIn.length, failed, sign_in: signIn });
   } catch {
     return fail("Could not update your bank data.", 502);
   }

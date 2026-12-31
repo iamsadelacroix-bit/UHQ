@@ -1,4 +1,4 @@
-export const LEGAL_VERSION = "2026-12-31.3";
+export const LEGAL_VERSION = "2026-12-31.4";
 export const LEGAL_UPDATED = "December 31, 2026";
 
 export function supportEmail(): string {
