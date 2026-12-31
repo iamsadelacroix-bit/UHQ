@@ -8,6 +8,8 @@ import { HABIT_COLORS, HABIT_ICONS, habitStreak, habitValue } from "@/lib/habits
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
 import type { Habit } from "@/lib/types";
+import { applyPack } from "@/lib/starter-packs";
+import { StarterPacks } from "./starter-packs";
 import { Button, Celebrate, Field, Modal, Ring, inputClass } from "./ui";
 
 const ICONS = { sparkles: Sparkles, heart: Heart, droplet: Droplet, sun: Sun, moon: Moon, leaf: Leaf, star: Star, smile: Smile };
@@ -127,6 +129,12 @@ export function HabitTiles({ onCelebrate, onUndo }: { onCelebrate?: (text: strin
           Add a habit
         </button>
       </div>
+      {habits.length ? null : (
+        <div className="mt-3 grid gap-2">
+          <p className="text-sm font-semibold">Or start with a ready-made set</p>
+          <StarterPacks onPick={(id) => update((draft) => applyPack(draft, id))} />
+        </div>
+      )}
       <HabitEditor open={open} onClose={() => setOpen(false)} />
       {localUndo ? <div className="lhq-toast" role="status"><span>{localUndo.label}</span><button type="button" onClick={() => { localUndo.restore(); setLocalUndo(null); }}>Undo</button></div> : null}
     </div>

@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { parseIcs } from "@/lib/ics";
-import { nowIso, uid } from "@/lib/ids";
 import { apiFetch } from "@/lib/api-client";
 import { posthogConfigured, readAnalyticsConsent } from "@/lib/analytics";
 import { setAnalyticsConsent } from "@/components/analytics";
@@ -10,6 +8,7 @@ import { buildBackup, moneyCsv, parseBackup, trackersCsv } from "@/lib/backup";
 import { useLife } from "@/lib/store";
 import { weekdayIndex } from "@/lib/dates";
 import { pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/push";
+import { CalendarConnect } from "../calendar-connect";
 import { ConfirmButton } from "../form-sheet";
 import { Button, Card, Field, PageTitle, inputClass } from "../ui";
 import { LegalLinks } from "../legal-links";
@@ -19,7 +18,6 @@ import { isStandalone } from "@/lib/install";
 export function SettingsScreen() {
   const { data, update, mode, resetDemo, signOut, replace } = useLife();
   const [message, setMessage] = useState("");
-  const [calendarNote, setCalendarNote] = useState("");
   const [analyticsOn, setAnalyticsOn] = useState(() => readAnalyticsConsent());
   const settings = data.settings;
   const installed = useSyncExternalStore(() => () => {}, () => isStandalone(), () => false);
@@ -79,39 +77,6 @@ export function SettingsScreen() {
     if (!response.ok) return setMessage(payload.error ?? "Could not restore that backup.");
     setMessage("Backup restored. Reloading…");
     window.location.reload();
-  }
-
-  async function importIcs(file: File) {
-    const text = await file.text();
-    const events = parseIcs(text);
-    update((draft) => {
-      for (const event of events) {
-        if (draft.calendar_events.some((item) => item.external_id === event.uid)) continue;
-        draft.calendar_events.push({
-          id: uid(), title: event.title, date: event.date, start: event.start, end: event.end, source: "ics", external_id: event.uid, location: event.location, updated_at: nowIso(),
-        });
-      }
-    });
-    setCalendarNote(events.length ? `${events.length} event${events.length === 1 ? "" : "s"} added from that file.` : "No events were found in that file.");
-  }
-
-  async function importIcalUrl() {
-    if (!settings.ical_url.startsWith("https://")) return setCalendarNote("Paste a calendar link that starts with https://.");
-    const response = await apiFetch("/api/calendar/ical", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: settings.ical_url }) }).catch(() => null);
-    if (!response) return setCalendarNote("No connection. Try again when you are online.");
-    if (!response.ok) return setCalendarNote("Could not read that calendar link. Check that it is the public one.");
-    const payload = await response.json();
-    update((draft) => {
-      for (const event of payload.events ?? []) {
-        if (draft.calendar_events.some((item) => item.external_id === event.uid)) continue;
-        draft.calendar_events.push({
-          id: uid(), title: event.title, date: event.date, start: event.start, end: event.end, source: "ical", external_id: event.uid, location: event.location ?? "", updated_at: nowIso(),
-        });
-      }
-      const connection = draft.connections.find((item) => item.provider === "ical");
-      if (connection) { connection.status = "connected"; connection.last_sync = nowIso(); }
-    });
-    setCalendarNote("Your calendar is in. Come back and tap Import again to pick up changes.");
   }
 
   return (
@@ -175,12 +140,7 @@ export function SettingsScreen() {
 
       <Card className="grid gap-3">
         <h2 className="font-heading text-xl">Calendar and mail</h2>
-        {mode === "production" ? <GoogleConnect connected={data.connections.some((item) => item.provider === "google_calendar" && item.status === "connected")} /> : <p className="text-sm text-[var(--muted)]">This demo uses sample mail and events.</p>}
-        <p className="text-sm text-[var(--muted)]">You can bring in any calendar with its public link, or a calendar file. Banks connect from the Money page.</p>
-        <Field label="Calendar file (.ics)"><input className={inputClass} type="file" accept=".ics,text/calendar" onChange={(e) => { const file = e.target.files?.[0]; if (file) void importIcs(file); }} /></Field>
-        <Field label="Calendar link"><input className={inputClass} inputMode="url" placeholder="https://" value={settings.ical_url} onChange={(e) => update((draft) => { draft.settings.ical_url = e.target.value; })} /></Field>
-        <Button variant="soft" onClick={() => void importIcalUrl()}>Import from link</Button>
-        {calendarNote ? <p className="text-sm font-semibold" role="status">{calendarNote}</p> : null}
+        <CalendarConnect />
       </Card>
 
       <Card className="grid gap-3">
@@ -294,22 +254,6 @@ function PushSetting({ onChange }: { onChange: (on: boolean) => void }) {
       {state === "on" ? <Button variant="ghost" disabled={busy} onClick={() => void change(turnOffPush)}>Turn off notifications</Button> : null}
       {state === "off" ? <Button disabled={busy} onClick={() => void change(turnOnPush)}>Turn on notifications</Button> : null}
     </>
-  );
-}
-
-function GoogleConnect({ connected }: { connected: boolean }) {
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => {
-    void apiFetch("/api/account/role").then(async (response) => {
-      if (response.ok) setAdmin(Boolean((await response.json()).admin));
-    }).catch(() => undefined);
-  }, []);
-  if (!admin) return null;
-  return (
-    <div className="grid gap-2">
-      <p className="text-sm">{connected ? "Gmail and Google Calendar are connected." : "Gmail and Google Calendar are not connected yet."}</p>
-      <a className="tap inline-flex items-center text-sm font-semibold text-[var(--brand)]" href="/api/google/start">{connected ? "Connect again" : "Connect Gmail and Calendar"}</a>
-    </div>
   );
 }
 

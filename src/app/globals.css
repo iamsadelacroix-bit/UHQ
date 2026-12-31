@@ -1821,3 +1821,27 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .vision-tile figcaption { order: 1; }
 .vision-tile > :last-child:not(figcaption), .vision-tile > button, .vision-tile > span { order: 2; }
 .appt-hero .hero-foot .num { color: var(--on-tiffany); font-weight: 700; }
+
+/* Setup help, vision tools and the pinned vision */
+.spend-card { padding: 16px; border-radius: 22px; background: #81D8D0; color: #12363C; }
+.spend-card .sec-title { color: inherit; }
+.spend-card button { border-color: rgba(18, 54, 60, 0.4); }
+.spend-card button:not(.btn-primary) { color: #12363C; }
+.spend-card .btn-primary { background: #12363C; color: #fff; }
+.spend-bill { display: grid; grid-template-columns: minmax(0, 1fr) 84px 64px; gap: 8px; }
+.spend-result { padding: 14px 16px; border-radius: 18px; background: #81D8D0; color: #12363C; }
+.spend-result .amt { font-family: var(--font-display); font-size: 40px; line-height: 1.1; }
+.brief-connect { display: grid; justify-items: start; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.pack-card { width: 100%; padding: 14px 16px; border-radius: 18px; border: 2px solid var(--border-subtle); background: var(--bg-surface); text-align: left; }
+.pack-card.on { border-color: var(--brand-deep); }
+.pin-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border: 0; background: none; text-align: left; }
+.pin-btn[aria-pressed="true"] svg { fill: currentColor; }
+.tile-actions { order: 2; display: grid; justify-items: start; gap: 4px; padding: 0 10px 10px; }
+.pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pick-grid button { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--bg-surface-muted); }
+.pick-grid button:disabled { opacity: 0.6; }
+.pick-grid img { display: block; width: 100%; height: 120px; object-fit: cover; }
+.vision-banner { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 14px 8px 8px; border-radius: 18px; background: var(--bg-surface); border: var(--card-border-width) solid var(--border-subtle); color: var(--ink-secondary); font-size: var(--text-sm); }
+.vision-banner > svg { flex-shrink: 0; margin-left: 6px; }
+.vision-banner img { width: 48px; height: 48px; flex-shrink: 0; border-radius: 12px; object-fit: cover; }
+.vision-banner span { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 16px; line-height: 1.25; }

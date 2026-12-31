@@ -14,8 +14,12 @@ import { formatMoney, nextPayday, parseAmount, safeToSpend, unpaidBills, spendin
 import { useLife } from "@/lib/store";
 import { toggleTask as toggleTaskIn } from "@/lib/tasks";
 import type { Meal, MealType } from "@/lib/types";
+import type { CaptureItem } from "@/lib/capture";
+import { CalendarConnect } from "../calendar-connect";
 import { DaySheet } from "../day-sheet";
 import { HabitTiles } from "../habits";
+import { PhotoLog } from "../photo-log";
+import { SpendSetupForm } from "../spend-setup";
 import { StickerLayer } from "../stickers";
 import { Button, Field, Modal, inputClass } from "../ui";
 
@@ -96,6 +100,10 @@ export function TodayScreen() {
   const briefingPreview = latestBriefing?.generated_text.split("\n").filter(Boolean).slice(0, 2).join(" ") ?? "";
   const checking = data.accounts.find((account) => account.type === "checking");
   const [dayOpen, setDayOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const calendarLinked = data.calendar_events.length > 0 || data.connections.some((item) => (item.provider === "google_calendar" || item.provider === "ical") && item.status === "connected");
+  const hiddenCards = data.settings.prefs.hiddenCards ?? [];
   const [moodOpen, setMoodOpen] = useState(false);
   const [spendOpen, setSpendOpen] = useState(false);
   const [spendAmount, setSpendAmount] = useState("");
@@ -295,6 +303,21 @@ export function TodayScreen() {
     });
   }
 
+  /** Saves what a photo said straight away, with the same Undo as everything else here. */
+  function logPhoto(item: CaptureItem) {
+    const id = uid();
+    if (item.kind === "expense" && item.amount) {
+      const amount = item.amount;
+      update((draft) => { draft.transactions.unshift({ id, account_id: spendingAccountId(draft.accounts), date: item.date, description: item.title, amount: -amount, category: item.category ?? "Other", pending: false, source: "manual", import_hash: uid(), plaid_transaction_id: null, updated_at: nowIso() }); });
+      setSpendOpen(false);
+      showUndo(`${item.title} ${formatMoney(amount, hide)} logged${item.date === today ? "" : ` for ${formatShort(item.date)}`}`, () => update((draft) => { draft.transactions = draft.transactions.filter((row) => row.id !== id); }));
+    } else if (item.kind === "meal") {
+      update((draft) => { draft.meals.unshift({ id, date: today, time: clock, type: mealType, description: item.title, favorite_id: null, updated_at: nowIso() }); });
+      setMealOpen(false);
+      showUndo(`${item.title} logged`, () => update((draft) => { draft.meals = draft.meals.filter((row) => row.id !== id); }));
+    }
+  }
+
   function deleteSpend(id: string) {
     const snapshot = data.transactions.find((item) => item.id === id);
     if (!snapshot) return;
@@ -370,8 +393,35 @@ export function TodayScreen() {
         <p className="brief-card-copy">{briefingPreview || "Your latest briefing will land here, ready whenever you are."}</p>
         <span className="brief-card-link">Read full briefing</span>
       </Link>
+      {calendarLinked ? null : (
+        <div className="brief-connect">
+          <p className="text-sm">Your calendar isn’t linked yet, so your briefing can’t see your plans.</p>
+          <Button variant="soft" onClick={() => setCalendarOpen(true)}>Connect my calendar</Button>
+        </div>
+      )}
     </section>
   );
+
+  const spendCard = spend.amount == null && !hiddenCards.includes("spend") ? (
+    <section className="spend-card" aria-label="Safe to spend setup">
+      <p className="text-xs font-bold tracking-[0.12em]">SAFE TO SPEND</p>
+      <h2 className="sec-title sm">What can I spend each day?</h2>
+      <p className="text-sm">Tell me your payday and monthly bills and I’ll work it out.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button onClick={() => setPlanOpen(true)}>Work it out</Button>
+        <Button variant="ghost" onClick={() => update((draft) => { draft.settings.prefs.hiddenCards = [...(draft.settings.prefs.hiddenCards ?? []), "spend"]; })}>Not now</Button>
+      </div>
+    </section>
+  ) : null;
+
+  const vision = data.vision_items.find((item) => item.id === data.settings.prefs.visionPin);
+  const visionBanner = vision ? (
+    <Link href="/vision" className="vision-banner press" aria-label={`Open Vision Board: ${vision.body || "your picture"}`}>
+      {vision.image_url ? <img src={vision.image_url} alt="" /> : <Sparkles size={18} aria-hidden />}
+      <span>{vision.body || "What you’re working toward"}</span>
+      <ChevronRight size={16} aria-hidden />
+    </Link>
+  ) : null;
 
   const logs = (
     <section className={`log-block ${scrapbook ? "sc-logs" : ""}`} aria-label="Quick log">
@@ -532,6 +582,7 @@ export function TodayScreen() {
       {!wide ? <div className="grid gap-4">
         {hero}
         {briefingCard}
+        {spendCard}
         {scrapbook ? (
           <div className="sticker-row" aria-hidden="true">
             <ScrapSticker kind="matcha" /><ScrapSticker kind="cherry" /><ScrapSticker kind="spark" /><ScrapSticker kind="glasses" />
@@ -541,6 +592,7 @@ export function TodayScreen() {
         {priorityBlock}
         {dashboardExtras}
         <HabitTiles onUndo={showUndo} />
+        {visionBanner}
       </div> : null}
 
       {wide ? <div>
@@ -556,6 +608,7 @@ export function TodayScreen() {
           <div className="desk-col">
             {hero}
             {briefingCard}
+            {spendCard}
             {priorityBlock}
             <div className="desk-panel baby">
               <Link href="/home" className="sec-head dash-head press" aria-label="Open Home and Life"><h2 className="sec-title sm">Home & Life</h2><span className="sec-meta dash-affordance">Open <ChevronRight size={14} aria-hidden /></span></Link>
@@ -603,14 +656,17 @@ export function TodayScreen() {
             </div>
           </div>
         </div>
-        <div className="mt-4"><HabitTiles onUndo={showUndo} /></div>
+        <div className="mt-4 grid gap-4"><HabitTiles onUndo={showUndo} />{visionBanner}</div>
       </div> : null}
 
       {editing ? <p className="mt-3 text-sm text-[var(--ink-muted)]">Drag stickers after adding them from a hub page. Today keeps the live dashboard in place.</p> : null}
       {undo ? <div className="lhq-toast" role="status"><span>{undo.label}</span><button type="button" onClick={() => { undo.restore(); setUndo(null); }}>Undo</button></div> : toast ? <div className="lhq-toast" role="status">{toast}</div> : null}
       <DaySheet open={dayOpen} onClose={() => setDayOpen(false)} date={today} schedule={schedule} onToggleTask={toggleTask} />
+      <Modal title="Connect your calendar" open={calendarOpen} onClose={() => setCalendarOpen(false)}><CalendarConnect guide /></Modal>
+      <Modal title="What can I spend each day?" open={planOpen} onClose={() => setPlanOpen(false)}><SpendSetupForm onDone={() => { setPlanOpen(false); setToast("Your daily amount is ready"); }} /></Modal>
       <Modal title={editingMeal ? "Edit meal" : "Log a meal"} open={mealOpen} onClose={() => setMealOpen(false)}>
         <div className="grid gap-3">
+          {editingMeal ? null : <PhotoLog kind="meal" onItem={logPhoto} />}
           <Field label="What you ate"><input className={inputClass} aria-label="What you ate" placeholder="Chick-fil-A meal, McDonald's meal, or salmon and rice" value={mealText} onChange={(event) => setMealText(event.target.value)} /></Field>
           <Field label="Meal type">
             <select className={inputClass} aria-label="Meal type" value={mealType} onChange={(event) => setMealType(event.target.value as MealType)}>
@@ -641,6 +697,7 @@ export function TodayScreen() {
       </Modal>
       <Modal title={editingSpend ? "Edit spend" : "Log a spend"} open={spendOpen} onClose={() => setSpendOpen(false)}>
         <div className="grid gap-3">
+          {editingSpend ? null : <PhotoLog kind="receipt" onItem={logPhoto} />}
           <Field label="Amount"><input className={inputClass} autoFocus inputMode="decimal" placeholder="0.00" value={spendAmount} onChange={(event) => setSpendAmount(event.target.value)} /></Field>
           <Field label="What it was"><input className={inputClass} value={spendNote} onChange={(event) => setSpendNote(event.target.value)} /></Field>
           {spendProblem ? <p className="text-sm font-semibold text-[var(--danger)]" role="alert">{spendProblem}</p> : null}

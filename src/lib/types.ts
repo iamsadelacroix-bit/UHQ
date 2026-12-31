@@ -534,6 +534,9 @@ export interface CoachPrefs {
   acknowledged: boolean;
   aiConsent: boolean;
   captureConsent: boolean;
+  /** Asked for separately, because a photo is more than words. */
+  photoConsent?: boolean;
+  visionConsent?: boolean;
 }
 
 export interface Prefs {
@@ -556,6 +559,10 @@ export interface Prefs {
   welcomeTourSeen: boolean;
   /** Which routines are the body and house resets; "none" when the person removed one. */
   resets?: { care?: string; home?: string };
+  /** The vision picture or statement shown at the bottom of Today. */
+  visionPin?: string;
+  /** Today's setup cards the person put away. */
+  hiddenCards?: string[];
 }
 
 export interface Appointment {

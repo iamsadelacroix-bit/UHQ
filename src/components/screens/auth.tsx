@@ -6,8 +6,10 @@ import { apiFetch as send, apiGet } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { useLife } from "@/lib/store";
 import { starterThemes } from "@/lib/prefs";
+import { applyPack } from "@/lib/starter-packs";
 import { Button, Card, Field, inputClass } from "../ui";
 import { LegalLinks } from "../legal-links";
+import { StarterPacks } from "../starter-packs";
 import { Turnstile } from "../turnstile";
 import { ResendVerification } from "../check-email";
 
@@ -150,10 +152,12 @@ export function SetupScreen() {
   const router = useRouter();
   const step = data.settings.setup_step;
   const steps = ["Name", "Look", "Hubs", "Finish"];
+  const [pack, setPack] = useState("");
 
-  function next() {
+  function next(withPack = true) {
     update((draft) => {
       if (draft.settings.setup_step >= steps.length - 1) {
+        if (withPack) applyPack(draft, pack);
         draft.settings.setup_completed = true;
       } else {
         draft.settings.setup_step += 1;
@@ -207,10 +211,16 @@ export function SetupScreen() {
             ))}
           </div>
         ) : null}
-        {step === 3 ? <p className="text-sm">Your pages, stickers, and look stay on this account only.</p> : null}
+        {step === 3 ? (
+          <div className="grid gap-3">
+            <p className="text-sm">Want a head start? Pick one and your habits and morning routine are ready. You can change any of it later.</p>
+            <StarterPacks chosen={pack} onPick={(id) => setPack(pack === id ? "" : id)} />
+            <p className="text-sm text-[var(--muted)]">Your pages, stickers, and look stay on this account only.</p>
+          </div>
+        ) : null}
         <div className="flex gap-2">
-          <Button onClick={next}>{step === steps.length - 1 ? "Finish" : "Continue"}</Button>
-          <Button variant="ghost" onClick={next}>Skip for now</Button>
+          <Button onClick={() => next()}>{step === steps.length - 1 ? "Finish" : "Continue"}</Button>
+          <Button variant="ghost" onClick={() => next(false)}>Skip for now</Button>
         </div>
       </Card>
     </main>

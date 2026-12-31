@@ -8,7 +8,7 @@ import { dedupeImport, guessMapping, mapRows, parseCsv, type CsvMapping } from "
 import { nowIso, uid } from "@/lib/ids";
 import { bankDataStale, billsDueBefore, budgetPeriod, formatMoney, latestBankDate, nextPayday, payBill, safeToSpend, spentInRange, undoPayment, unpaidBills } from "@/lib/money";
 import { BankConnect } from "@/components/bank-connect";
-import { PaydaySetup } from "@/components/payday-setup";
+import { SpendSetupForm } from "@/components/spend-setup";
 import { useLife } from "@/lib/store";
 import type { Account, Bill, Debt, SavingsGoal, Subscription } from "@/lib/types";
 import { FormSheet, type SheetField } from "../form-sheet";
@@ -50,7 +50,7 @@ export function MoneyOverviewScreen() {
         <Empty title="Your money space is ready ✨ Add an account or import a statement to see what is safe to spend." action={<Button onClick={() => setAdding(true)}>+ Add now</Button>} />
         <div className="mt-3"><BankConnect /></div>
         {adding ? <AccountSheet onClose={() => setAdding(false)} /> : null}
-        {!data.settings.payday_cadence ? <PaydaySetup /> : null}
+        {!data.settings.payday_cadence ? <Card className="mt-3 grid gap-3"><h2 className="font-heading text-xl">What can I spend each day?</h2><SpendSetupForm /></Card> : null}
       </div>
     );
   }
@@ -72,7 +72,7 @@ export function MoneyOverviewScreen() {
           <p className="text-xs font-bold tracking-[0.12em]">SAFE TO SPEND TODAY</p>
           <button className="hero-pill" onClick={() => setShowFormula(!showFormula)}>{payday ? `Payday ${formatShort(payday)}` : "How this is calculated"}</button>
         </div>
-        {spend.amount == null ? <div className="mt-3"><p>Balance only until payday is set: {formatMoney(spend.checking, hide)}.</p><PaydaySetup /></div>
+        {spend.amount == null ? <div className="mt-3"><p>Balance only until payday is set: {formatMoney(spend.checking, hide)}.</p><div className="mt-3"><SpendSetupForm /></div></div>
           : spend.overBy ? <p className="amt">$0, over plan by {formatMoney(spend.overBy, hide)}</p>
           : <div className="money-amt-row"><p className="amt">{formatMoney(spend.amount, hide)}</p>{checking ? <p className="text-sm font-semibold">Checking {formatMoney(checking.balance, hide)}</p> : null}</div>}
         <p className="text-sm">After {formatMoney(spend.bills, hide)} bills, {formatMoney(spend.savings, hide)} savings & {formatMoney(spend.buffer, hide)} buffer</p>

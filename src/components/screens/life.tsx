@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { shrinkImage } from "@/lib/shrink-image";
 import { useSearchParams } from "next/navigation";
-import { CalendarDays, Flower2, Home, MapPin, Sparkles, Star } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, Flower2, Home, MapPin, Pin, Sparkles, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, formatShort, formatTime, minutesUntil } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { apiSend } from "@/lib/api-client";
@@ -16,6 +16,7 @@ import { useLife } from "@/lib/store";
 import type { Appointment, BeautyItem, DesignSettings } from "@/lib/types";
 import { ConfirmButton, FormSheet } from "../form-sheet";
 import { HubPage } from "../hub-page";
+import { PictureSheet, StatementGuide } from "../vision-tools";
 import { RoutineCard, RoutineEditor } from "../routines";
 import { Button, Card, Celebrate, Empty, Field, Modal, Pill, inputClass } from "../ui";
 import { COACH_DISCLAIMER, CRISIS_REPLY, coachSafetyReply } from "@/lib/coach-safety";
@@ -401,7 +402,11 @@ export function VisionScreen() {
   const board = data.vision_boards.find((item) => item.year === year) ?? data.vision_boards[0];
   const items = data.vision_items.filter((item) => item.board_id === board?.id);
   const images = items.filter((item) => item.kind === "image" && item.image_url);
-  const [statement, setStatement] = useState<{ id?: string; body: string } | null>(null);
+  const [statement, setStatement] = useState<{ id: string; body: string } | null>(null);
+  const [guiding, setGuiding] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const phone = useRef<HTMLInputElement>(null);
+  const pinned = data.settings.prefs.visionPin;
   const [pictureError, setPictureError] = useState("");
 
   function ensureBoard() {
@@ -411,45 +416,64 @@ export function VisionScreen() {
     return id;
   }
 
+  function addItems(rows: { kind: "image" | "statement"; body?: string; image_url?: string }[]) {
+    const boardId = ensureBoard();
+    update((draft) => { for (const row of rows) draft.vision_items.unshift({ id: uid(), board_id: boardId, body: "", image_url: "", goal_id: null, milestone_id: null, updated_at: nowIso(), ...row }); });
+  }
+
+  function removeItem(id: string) {
+    update((draft) => {
+      draft.vision_items = draft.vision_items.filter((item) => item.id !== id);
+      if (draft.settings.prefs.visionPin === id) draft.settings.prefs.visionPin = "";
+    });
+  }
+
+  const pinButton = (id: string, name: string) => (
+    <button type="button" className="tap pin-btn text-sm font-semibold text-[var(--brand)]" aria-pressed={pinned === id} aria-label={pinned === id ? `Take ${name} off Today` : `Show ${name} on Today`} onClick={() => update((draft) => { draft.settings.prefs.visionPin = pinned === id ? "" : id; })}>
+      <Pin size={16} aria-hidden /> {pinned === id ? "On Today" : "Show on Today"}
+    </button>
+  );
+
   return (
     <HubPage
       pageId="vision"
       title="North star"
       heading="Vision Board"
       subtitle={board?.title ?? `${year} vision`}
-      action={<label className="icon-btn primary" aria-label="Add a picture">+<input id="vision-picture" className="sr-only" type="file" accept="image/*" multiple onChange={(event) => {
-        const input = event.target;
-        const files = Array.from(input.files ?? []).slice(0, 6);
-        if (!files.length) return;
-        void (async () => {
-          const pictures: string[] = [];
-          for (const file of files) {
-            try { pictures.push(await shrinkImage(file)); } catch { /* not a readable picture */ }
-          }
-          input.value = "";
-          if (!pictures.length) return setPictureError("That picture could not be read. Try a screenshot or a JPEG.");
-          setPictureError("");
-          const boardId = ensureBoard();
-          update((draft) => { for (const picture of pictures) draft.vision_items.unshift({ id: uid(), board_id: boardId, kind: "image", body: "", image_url: picture, goal_id: null, milestone_id: null, updated_at: nowIso() }); });
-        })();
-      }} /></label>}
+      action={<button type="button" className="icon-btn primary" aria-label="Add a picture" onClick={() => setPicking(true)}>+</button>}
       sections={[
         { id: "board", title: "Vision board", span: "full", node: (
           <div className="grid gap-3">
+            <input ref={phone} id="vision-picture" className="sr-only" type="file" accept="image/*" multiple tabIndex={-1} aria-label="Pictures from this device" onChange={(event) => {
+              const input = event.target;
+              const files = Array.from(input.files ?? []).slice(0, 6);
+              if (!files.length) return;
+              void (async () => {
+                const pictures: string[] = [];
+                for (const file of files) {
+                  try { pictures.push(await shrinkImage(file)); } catch { /* not a readable picture */ }
+                }
+                input.value = "";
+                if (!pictures.length) return setPictureError("That picture could not be read. Try a screenshot or a JPEG.");
+                setPictureError("");
+                addItems(pictures.map((image_url) => ({ kind: "image", image_url })));
+              })();
+            }} />
+            {picking ? <PictureSheet onClose={() => setPicking(false)} onPhone={() => { phone.current?.click(); setPicking(false); }} onAdd={(image_url, body) => addItems([{ kind: "image", image_url, body }])} /> : null}
             {pictureError ? <p className="text-sm" role="alert">{pictureError}</p> : null}
             {images.length ? (
               <div className="vision-grid">
                 {images.map((item) => (
                   <figure key={item.id} className="vision-tile">
                     <img src={item.image_url} alt={item.body || "Vision board picture"} />
-                    <ConfirmButton label="Remove" name="Remove picture" question="Yes, remove" onConfirm={() => update((draft) => { draft.vision_items = draft.vision_items.filter((row) => row.id !== item.id); })} />
+                    <div className="tile-actions">{pinButton(item.id, item.body || "this picture")}<ConfirmButton label="Remove" name="Remove picture" question="Yes, remove" onConfirm={() => removeItem(item.id)} /></div>
                     <figcaption>
                       <p className="vt">{item.body}</p>
                     </figcaption>
                   </figure>
                 ))}
               </div>
-            ) : <Empty icon={Star} title="Your vision board is ready ✨ Add a picture that feels like the life you want." action={<Button onClick={() => document.getElementById("vision-picture")?.click()}>+ Add now</Button>} />}
+            ) : <Empty icon={Star} title="Your vision board is ready ✨ Add a picture that feels like the life you want." action={<Button onClick={() => setPicking(true)}>+ Add now</Button>} />}
           </div>
         ) },
         {
@@ -458,23 +482,25 @@ export function VisionScreen() {
           span: "full",
           node: (
             <Card className="grid gap-2">
-              {items.filter((item) => item.kind === "statement").map((item) => <button key={item.id} type="button" className="tap rounded-2xl bg-[var(--primary-50)] px-3 py-2 text-left" aria-label={`Edit ${item.body}`} onClick={() => setStatement({ id: item.id, body: item.body })}>{item.body}</button>)}
-              <Button variant="soft" onClick={() => setStatement({ body: "" })}>+ Add statement</Button>
+              {items.filter((item) => item.kind === "statement").map((item) => (
+                <div key={item.id} className="rounded-2xl bg-[var(--primary-50)] px-3 py-2">
+                  <button type="button" className="tap w-full text-left" aria-label={`Edit ${item.body}`} onClick={() => setStatement({ id: item.id, body: item.body })}>{item.body}</button>
+                  {pinButton(item.id, "this statement")}
+                </div>
+              ))}
+              <Button variant="soft" onClick={() => setGuiding(true)}>+ Add statement</Button>
+              {guiding ? <StatementGuide year={year} onClose={() => setGuiding(false)} onSave={(body) => addItems([{ kind: "statement", body }])} /> : null}
               {statement ? (
                 <FormSheet
-                  title={statement.id ? "Edit statement" : "New statement"}
+                  title="Edit statement"
                   onClose={() => setStatement(null)}
                   start={{ body: statement.body }}
                   fields={[{ key: "body", label: "Statement", type: "textarea", required: true }]}
-                  onSave={(values) => {
-                    const boardId = ensureBoard();
-                    update((draft) => {
-                      const row = draft.vision_items.find((item) => item.id === statement.id);
-                      if (row) Object.assign(row, { body: values.body, updated_at: nowIso() });
-                      else draft.vision_items.unshift({ id: uid(), board_id: boardId, kind: "statement", body: values.body, image_url: "", goal_id: null, milestone_id: null, updated_at: nowIso() });
-                    });
-                  }}
-                  onDelete={statement.id ? () => update((draft) => { draft.vision_items = draft.vision_items.filter((item) => item.id !== statement.id); }) : undefined}
+                  onSave={(values) => update((draft) => {
+                    const row = draft.vision_items.find((item) => item.id === statement.id);
+                    if (row) Object.assign(row, { body: values.body, updated_at: nowIso() });
+                  })}
+                  onDelete={() => removeItem(statement.id)}
                   deleteLabel="Delete statement"
                 />
               ) : null}

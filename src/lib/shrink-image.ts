@@ -1,5 +1,5 @@
 /** Scales a photo down to a small JPEG so large phone pictures can be saved. */
-export async function shrinkImage(file: File, maxChars = 450_000): Promise<string> {
+export async function shrinkImage(file: Blob, maxChars = 450_000): Promise<string> {
   const bitmap = await createImageBitmap(file);
   let edge = 1200;
   let output = "";
