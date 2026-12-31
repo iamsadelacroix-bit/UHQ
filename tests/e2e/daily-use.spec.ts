@@ -126,3 +126,58 @@ test("bills, savings and debts add, change and undo without browser pop-ups", as
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/That is more than/)).toBeVisible();
 });
+
+const NOTE = "remind me to call Sarah tomorrow at 2 I just had a salad for lunch and I spent $18 at Trader Joe's";
+
+test("one spoken note lands in the planner, wellness and money", async ({ page }) => {
+  await page.addInitScript((said) => {
+    class FakeSpeech {
+      onresult: ((event: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() { setTimeout(() => this.onresult?.({ results: [[{ transcript: said }]] }), 100); }
+      stop() { this.onend?.(); }
+      abort() { this.onend?.(); }
+    }
+    Object.assign(window, { webkitSpeechRecognition: FakeSpeech, SpeechRecognition: FakeSpeech });
+  }, NOTE);
+  await demo(page);
+  const spendable = async () => {
+    await page.goto("/money");
+    await expect(page.getByText(/^safe to spend today$/i)).toBeVisible();
+    const words = await page.locator("body").innerText();
+    return Number(words.match(/safe to spend today\s*\$([\d,.]+)/i)![1].replace(",", ""));
+  };
+  const before = await spendable();
+  await page.getByRole("button", { name: "Just say it" }).click();
+  const sheet = page.getByRole("dialog", { name: "Just say it" });
+  await expect(sheet.getByRole("textbox")).toHaveValue(NOTE);
+  await sheet.getByRole("button", { name: "Done talking" }).click();
+  await expect(sheet.getByRole("group", { name: "Call Sarah" })).toContainText("2:00 PM");
+  await expect(sheet.getByRole("group", { name: "Salad" })).toContainText("lunch");
+  await expect(sheet.getByRole("group", { name: "Trader Joe's" })).toContainText("$18.00");
+  await sheet.getByRole("button", { name: "Add all 3" }).click();
+  await expect(page.getByText("Added to Planner, Wellness, Money")).toBeVisible();
+  const after = await spendable();
+  expect(after).toBeLessThan(before);
+  await page.goto("/money/transactions");
+  await expect(page.getByText("Trader Joe's")).toBeVisible();
+  await page.goto("/tasks");
+  await expect(page.getByText("Call Sarah")).toBeVisible();
+  await page.goto("/wellness/meals");
+  await expect(page.getByText("Salad").first()).toBeVisible();
+});
+
+test("a phone without voice typing still sorts typed words", async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { webkitSpeechRecognition: undefined, SpeechRecognition: undefined }));
+  await demo(page);
+  await page.getByRole("button", { name: "Just say it" }).click();
+  const sheet = page.getByRole("dialog", { name: "Just say it" });
+  await expect(sheet.getByText(/microphone on your keyboard/)).toBeVisible();
+  await sheet.getByRole("textbox").fill("paint colors for the hallway");
+  await sheet.getByRole("button", { name: "Sort it for me" }).click();
+  await sheet.getByRole("button", { name: "Change", exact: true }).click();
+  await sheet.getByLabel("Kind").selectOption("task");
+  await sheet.getByRole("button", { name: "Add it" }).click();
+  await page.goto("/tasks");
+  await expect(page.getByText("Paint colors for the hallway")).toBeVisible();
+});

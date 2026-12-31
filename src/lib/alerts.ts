@@ -1,5 +1,5 @@
 import { addDays, todayISO } from "./dates";
-import { budgetPeriod, checkingBalance, formatMoney, spentInRange, unpaidBills } from "./money";
+import { budgetPeriod, availableChecking, formatMoney, spentInRange, unpaidBills } from "./money";
 import { nowIso, uid } from "./ids";
 import type { AlertItem, LifeData } from "./types";
 
@@ -26,7 +26,7 @@ export function computeAlerts(data: LifeData, today = todayISO()): AlertItem[] {
     );
   };
 
-  const checking = checkingBalance(data.accounts);
+  const checking = availableChecking(data, today);
   if (data.accounts.length && checking < rules.checking_floor) {
     push("checking_floor", `Checking is under $${rules.checking_floor}.`, null);
   }

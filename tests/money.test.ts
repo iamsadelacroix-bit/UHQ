@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyData } from "../src/lib/empty";
-import { billsBetween, billsDueBefore, budgetPeriod, nextUnpaid, parseAmount, payBill, undoPayment, unpaidBills } from "../src/lib/money";
-import type { Bill } from "../src/lib/types";
+import { billsBetween, billsDueBefore, budgetPeriod, nextUnpaid, parseAmount, payBill, safeToSpend, undoPayment, unpaidBills } from "../src/lib/money";
+import type { Bill, Transaction } from "../src/lib/types";
 
 const bill = (patch: Partial<Bill> = {}): Bill => ({ id: "b", name: "Rent", amount: 900, amount_varies: false, due_date: "2027-01-31", repeat: "monthly", autopay: false, paid_dates: [], updated_at: "", ...patch });
 
@@ -43,4 +43,21 @@ it("rolls a weekly budget forward to the week that holds today", () => {
   const line = { period_start: "2026-12-01", period_end: "2026-12-07" };
   expect(budgetPeriod(line, "2026-12-07")).toEqual({ start: "2026-12-01", end: "2026-12-07" });
   expect(budgetPeriod(line, "2026-12-31")).toEqual({ start: "2026-12-29", end: "2027-01-04" });
+});
+
+describe("spending logged by hand", () => {
+  const make = (over: Partial<Transaction>) => {
+    const data = emptyData();
+    data.accounts = [{ id: "a", name: "Checking", type: "checking", balance: 500, as_of: "2026-12-30", institution: "", plaid_item_id: null, plaid_account_id: null, updated_at: "2026-12-30T10:00:00.000Z" }];
+    data.transactions = [{ id: "t", account_id: "a", date: "2026-12-31", description: "Shop", amount: -18, category: "Other", pending: false, source: "manual", import_hash: "t", plaid_transaction_id: null, updated_at: "2026-12-31T10:00:00.000Z", ...over }];
+    return data;
+  };
+  it("comes out of what is safe to spend", () => {
+    expect(safeToSpend(make({}), "2026-12-31").checking).toBe(482);
+  });
+  it("is not taken twice once the balance is newer, or when the bank reported it", () => {
+    expect(safeToSpend(make({ updated_at: "2026-12-30T09:00:00.000Z" }), "2026-12-31").checking).toBe(500);
+    expect(safeToSpend(make({ date: "2026-12-29" }), "2026-12-31").checking).toBe(500);
+    expect(safeToSpend(make({ source: "csv" }), "2026-12-31").checking).toBe(500);
+  });
 });

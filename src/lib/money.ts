@@ -153,8 +153,27 @@ export interface SafeToSpend {
   formula: string;
 }
 
+/** Everyday spending comes out of checking when there is one. */
+export function spendingAccountId(accounts: Account[]): string | null {
+  return (accounts.find((account) => account.type === "checking") ?? accounts[0])?.id ?? null;
+}
+
+/**
+ * Checking, less anything logged by hand since each balance was last set.
+ * Once the balance is typed again or the bank refreshes it, it already includes that spending.
+ */
+export function availableChecking(data: Pick<LifeData, "accounts" | "transactions">, today = todayISO()): number {
+  const since = data.transactions.reduce((sum, tx) => {
+    if (tx.source !== "manual" || tx.amount >= 0 || tx.category === "Transfer" || tx.date > today) return sum;
+    const account = data.accounts.find((item) => item.id === tx.account_id);
+    if (!account || account.type !== "checking" || tx.date < account.as_of || Date.parse(tx.updated_at) <= Date.parse(account.updated_at)) return sum;
+    return sum - tx.amount;
+  }, 0);
+  return checkingBalance(data.accounts) - since;
+}
+
 export function safeToSpend(data: LifeData, today = todayISO()): SafeToSpend {
-  const checking = checkingBalance(data.accounts);
+  const checking = availableChecking(data, today);
   const payday = nextPayday(data.settings, today);
   const formula =
     "(checking − bills due before next payday − planned savings − debt minimums due before payday − buffer) ÷ days until payday";

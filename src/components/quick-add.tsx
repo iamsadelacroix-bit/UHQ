@@ -6,10 +6,10 @@ import { useClock } from "@/lib/clock";
 import { addDays, formatShort, nowTime, todayISO } from "@/lib/dates";
 import { nowIso, uid } from "@/lib/ids";
 import { mealTypeForClock } from "@/lib/meals";
-import { parseAmount } from "@/lib/money";
+import { parseAmount, spendingAccountId } from "@/lib/money";
 import { useLife } from "@/lib/store";
 import type { LifeData, MealType, Task } from "@/lib/types";
-import { SmartAdd } from "./smart-add";
+import { VoiceAdd } from "./voice-add";
 import { Button, Field, Modal, inputClass } from "./ui";
 
 const KINDS = [
@@ -38,7 +38,7 @@ export function QuickAdd({ open, date, path, onClose, onSaved }: { open: boolean
 }
 
 function QuickAddForm({ date, path, onClose, onSaved }: { date?: string | null; path: string; onClose: () => void; onSaved: (message: string) => void }) {
-  const { data, update, mode } = useLife();
+  const { data, update } = useLife();
   const { now, zone } = useClock();
   const today = todayISO(now, zone);
   const clock = nowTime(now, zone);
@@ -75,7 +75,7 @@ function QuickAddForm({ date, path, onClose, onSaved }: { date?: string | null; 
     if (kind === "expense") {
       const spent = parseAmount(amount);
       if (!spent) return setProblem("Type the amount you spent, like 12.50.");
-      return add((draft) => draft.transactions.unshift({ id: uid(), account_id: draft.accounts[0]?.id ?? null, date: day, description: name || category, amount: -spent, category, pending: false, source: "manual", import_hash: uid(), plaid_transaction_id: null, updated_at: stamp }), "Spending added");
+      return add((draft) => draft.transactions.unshift({ id: uid(), account_id: spendingAccountId(draft.accounts), date: day, description: name || category, amount: -spent, category, pending: false, source: "manual", import_hash: uid(), plaid_transaction_id: null, updated_at: stamp }), "Spending added");
     }
     if (!name) return setProblem(kind === "dump" ? "Write your note first." : "Give it a name first.");
     if (!day) return setProblem("Pick a day.");
@@ -95,11 +95,11 @@ function QuickAddForm({ date, path, onClose, onSaved }: { date?: string | null; 
   return (
     <Modal title="Quick add" open onClose={onClose}>
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="What to add">
-        {KINDS.filter((item) => item.id !== "smart" || mode === "production").map((item) => (
+        {KINDS.map((item) => (
           <button key={item.id} type="button" aria-pressed={kind === item.id} className={`tap rounded-full px-4 text-sm font-semibold ${kind === item.id ? "chip-on" : "border border-[var(--line)]"}`} onClick={() => { setKind(item.id); setProblem(""); }}>{item.label}</button>
         ))}
       </div>
-      {kind === "smart" ? <SmartAdd onDone={onClose} /> : (
+      {kind === "smart" ? <VoiceAdd onDone={onClose} onSaved={onSaved} /> : (
         <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); save(); }}>
           {kind === "expense" ? <Field label="How much"><input key="amount" className={inputClass} autoFocus inputMode="decimal" placeholder="0.00" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field> : null}
           {kind === "dump" ? <Field label="Your note"><textarea key="note" className={inputClass} autoFocus rows={3} value={title} onChange={(event) => setTitle(event.target.value)} /></Field> : null}

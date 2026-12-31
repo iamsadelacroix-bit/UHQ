@@ -10,7 +10,7 @@ import { nowIso, uid } from "@/lib/ids";
 import { beautyDueSoon, careThisWeek } from "@/lib/life";
 import { daySchedule, endMinutes, itemHref } from "@/lib/day";
 import { mealTypeForClock } from "@/lib/meals";
-import { formatMoney, nextPayday, parseAmount, safeToSpend, unpaidBills } from "@/lib/money";
+import { formatMoney, nextPayday, parseAmount, safeToSpend, unpaidBills, spendingAccountId } from "@/lib/money";
 import { useLife } from "@/lib/store";
 import { toggleTask as toggleTaskIn } from "@/lib/tasks";
 import type { Meal, MealType } from "@/lib/types";
@@ -275,7 +275,7 @@ export function TodayScreen() {
     update((draft) => {
       draft.transactions.unshift({
         id,
-        account_id: draft.accounts[0]?.id ?? null,
+        account_id: spendingAccountId(draft.accounts),
         date: today,
         description: spendNote.trim() || "Quick spend",
         amount: -amount,

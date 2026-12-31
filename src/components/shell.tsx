@@ -19,6 +19,7 @@ import {
   Plus,
   Search,
   Settings,
+  Mic,
   Sparkles,
   Star,
   Sun,
@@ -39,6 +40,7 @@ import { Button, Card, Field, Modal, inputClass } from "./ui";
 import { saveMessage } from "@/lib/sync";
 import { WelcomeTour } from "./welcome-tour";
 import { QuickAdd } from "./quick-add";
+import { VoiceSheet } from "./voice-add";
 
 const ICONS = {
   today: Home,
@@ -86,6 +88,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { ready, mode, blockedReason, data, offline, pending, paused, unreachable, saveFailed, error, canWrite, update, retrySave } = useLife();
   const [quick, setQuick] = useState(false);
+  const [voice, setVoice] = useState(false);
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [added, setAdded] = useState("");
   const [hubsOpen, setHubsOpen] = useState(false);
@@ -259,6 +262,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             })}>{prefs?.design.look === "midnight" ? "Velvet Midnight" : prefs?.design.look === "stickers" ? "Cool Girl Scrapbook" : "Atelier Tiffany"}</button>
             <Link href="/misc" className="pill-btn">Brain dump</Link>
             <button className="pill-btn primary" onClick={() => setQuick(true)}><Plus size={15} /> Quick add</button>
+            <button className="pill-btn" onClick={() => setVoice(true)}><Mic size={15} /> Just say it</button>
           </div>
           {cover ? <div className="cover-band mb-3" style={{ backgroundImage: `url(${cover})` }} /> : null}
           {mode === "demo" ? (
@@ -311,11 +315,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
+      <button type="button" className={`voice-fab press md:hidden ${hubsOpen ? "hidden" : ""}`} aria-label="Just say it" onClick={() => setVoice(true)}><Mic size={22} aria-hidden /></button>
       <button type="button" className={`add-fab press md:hidden ${hubsOpen ? "hidden" : ""}`} aria-label="Quick add" onClick={() => { setQuickDate(null); setQuick(true); }}><Plus size={28} aria-hidden /></button>
       {added ? <div className="lhq-toast" role="status">{added}</div> : null}
 
       {hubsOpen ? <HubsSheet onClose={() => setHubsOpen(false)} /> : null}
       <ModalJump open={jump} onClose={() => setJump(false)} />
+      <VoiceSheet open={voice} onSaved={setAdded} onClose={() => setVoice(false)} />
       <QuickAdd open={quick} date={quickDate} path={pathname} onSaved={setAdded} onClose={() => { setQuick(false); setQuickDate(null); }} />
     </div>
   );

@@ -11,6 +11,24 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
+type Service = NonNullable<ReturnType<typeof createServiceSupabase>>;
+
+async function aiKey(service: Service, userId: string): Promise<string> {
+  const shared = process.env.ANTHROPIC_API_KEY?.trim();
+  if (shared) return shared;
+  const secret = await service.from("connection_secrets").select("encrypted_payload").eq("user_id", userId).eq("provider", "coach_anthropic").maybeSingle();
+  if (!secret.data?.encrypted_payload) return "";
+  try { return decryptSecret(String(secret.data.encrypted_payload)); } catch { return ""; }
+}
+
+/** Says whether AI sorting is set up. Without it, notes are sorted on the phone. */
+export async function GET() {
+  const member = await requireMember();
+  if (!member.ok) return fail(member.error, member.status);
+  const service = createServiceSupabase();
+  return NextResponse.json({ ai: service ? Boolean(await aiKey(service, member.user.id)) : false });
+}
+
 export async function POST(request: Request) {
   const member = await requireMember();
   if (!member.ok) return fail(member.error, member.status);
@@ -23,6 +41,7 @@ export async function POST(request: Request) {
   const service = createServiceSupabase();
   if (!service) return fail("Smart add is unavailable.", 503);
   const life = await loadLifeData(member.supabase, member.user.id);
+  if (!life.settings.prefs.coach.captureConsent) return fail("Agree to AI sorting first.", 403);
   const zone = resolveTimeZone(life.settings.prefs?.timezone);
   const today = todayISO(new Date(), zone);
 
@@ -34,13 +53,7 @@ export async function POST(request: Request) {
   const sharedUsed = (shared.data ?? []).reduce((sum, row) => sum + Number(row.count ?? 0), 0);
   if (sharedUsed >= coachGlobalDailyCap()) return fail(COACH_RESTING_MESSAGE, 429);
 
-  let key = process.env.ANTHROPIC_API_KEY?.trim() || "";
-  if (!key) {
-    const secret = await service.from("connection_secrets").select("encrypted_payload").eq("user_id", member.user.id).eq("provider", "coach_anthropic").maybeSingle();
-    if (secret.data?.encrypted_payload) {
-      try { key = decryptSecret(String(secret.data.encrypted_payload)); } catch { key = ""; }
-    }
-  }
+  const key = await aiKey(service, member.user.id);
   if (!key) return fail("Smart add is not set up yet. Use the other Quick add buttons.", 409);
 
   const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -67,6 +80,8 @@ export async function POST(request: Request) {
                   date: { type: "string" },
                   time: { type: ["string", "null"] },
                   amount: { type: ["number", "null"] },
+                  category: { type: "string", enum: [...new Set([...life.categories, "Other"])], description: "For an expense." },
+                  meal: { type: "string", enum: ["breakfast", "lunch", "dinner", "snack"], description: "For a meal." },
                 },
                 required: ["kind", "title", "date"],
               },
@@ -81,7 +96,7 @@ export async function POST(request: Request) {
   });
   if (!response.ok) return fail("Smart add could not read that just now.", 502);
   const payload = await response.json() as { content?: { type: string; input?: { items?: unknown } }[] };
-  const items = cleanCaptureItems(payload.content?.find((block) => block.type === "tool_use")?.input?.items, today);
+  const items = cleanCaptureItems(payload.content?.find((block) => block.type === "tool_use")?.input?.items, today, life.categories);
   await service.from("coach_usage").upsert({ user_id: member.user.id, day: today, count: used + 1 }, { onConflict: "user_id,day" });
   return NextResponse.json({ items });
 }
