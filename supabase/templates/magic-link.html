@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+  <body style="margin:0;padding:0;background:#F4F3F0;color:#1D1A16;font-family:Georgia,'Times New Roman',serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F4F3F0;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border-radius:22px;padding:32px 28px;">
+            <tr>
+              <td style="font-family:Arial,Helvetica,sans-serif;font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#2C616D;">LIFE HQ</td>
+            </tr>
+            <tr>
+              <td style="padding-top:12px;font-size:32px;line-height:1.2;color:#1D1A16;">Your sign-in code</td>
+            </tr>
+            <tr>
+              <td style="padding-top:16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1D1A16;">
+                Use this code to sign in to Life HQ. It expires shortly and works once.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding-top:20px;font-family:Arial,Helvetica,sans-serif;font-size:32px;letter-spacing:0.18em;color:#2C616D;">{{ .Token }}</td>
+            </tr>
+            <tr>
+              <td style="padding-top:20px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1D1A16;">
+                You can also tap this button to sign in:
+              </td>
+            </tr>
+            <tr>
+              <td style="padding-top:16px;">
+                <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#2C616D;color:#FFFFFF;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:16px;padding:12px 20px;border-radius:16px;">Sign in to Life HQ</a>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding-top:20px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#6F6353;">
+                If you did not ask to sign in, you can ignore this email.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

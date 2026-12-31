@@ -1,0 +1,24 @@
+name: Keep database awake
+
+on:
+  schedule:
+    # Monday and Thursday at 12:00 UTC. Supabase Free pauses after about 7 days idle.
+    - cron: "0 12 * * 1,4"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the secret-protected keep-alive
+        env:
+          LIFEHQ_URL: ${{ secrets.LIFEHQ_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$LIFEHQ_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Add LIFEHQ_URL and CRON_SECRET as repository secrets."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${LIFEHQ_URL%/}/api/cron/keepalive"

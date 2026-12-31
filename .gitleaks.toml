@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+# These exact values are fake credentials for the local Supabase test stand-in.
+[[allowlists]]
+description = "Local test fixtures only"
+condition = "AND"
+paths = ['''^(scripts/check-data-safety\.mjs|scripts/run-production-e2e\.mjs)$''']
+regexes = ['''^(owner-pass-123|other-pass-123)$''']

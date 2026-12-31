@@ -1,0 +1,5 @@
+-- After the first deploy, replace the email with the owner's Google address.
+-- Leave user_id empty until that person signs in once; the app can also match on email.
+-- Example:
+-- insert into app_owner (id, email) values (1, 'owner@example.com')
+-- on conflict (id) do update set email = excluded.email;

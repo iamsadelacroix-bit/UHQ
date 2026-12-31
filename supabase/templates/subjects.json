@@ -1,0 +1,7 @@
+{
+  "mailer_subjects_confirmation": "You’re almost in — confirm your Life HQ email",
+  "mailer_subjects_recovery": "Reset your Life HQ password",
+  "mailer_subjects_magic_link": "Your Life HQ sign-in code",
+  "mailer_subjects_invite": "You are invited to Life HQ",
+  "welcome_subject": "Welcome to Life HQ"
+}

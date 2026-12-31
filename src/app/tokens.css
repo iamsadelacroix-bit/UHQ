@@ -1,0 +1,316 @@
+/* ==========================================================================
+   Life HQ — Design Tokens
+   Source of truth for Atelier Tiffany (default), Velvet Midnight, and
+   Cool Girl Scrapbook themes. Grounded in the chosen warm stone palette.
+   ========================================================================== */
+
+:root {
+  /* --- Typography --- */
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-body: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-hand: "Caveat", cursive;
+  --font-numeric: lining-nums tabular-nums;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Type scale */
+  --text-xs: 0.6875rem;
+  --text-sm: 0.78125rem;
+  --text-base: 0.875rem;
+  --text-md: 0.96875rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.125rem;
+  --text-hero: 2.5rem;
+
+  /* Line heights */
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.48;
+  --leading-relaxed: 1.62;
+
+  /* Spacing scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 26px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --duration-instant: 100ms;
+  --duration-fast: 180ms;
+  --duration-base: 260ms;
+  --duration-slow: 420ms;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout & iOS Safe Areas */
+  --safe-top: 54px;
+  --safe-bottom: 34px;
+  --dock-height: 66px;
+  --tap-min: 44px;
+  --page-gutter: 18px;
+  --desktop-sidebar: 244px;
+}
+
+/* ==========================================================================
+   THEME 1 (DEFAULT): ATELIER TIFFANY
+   Warm stone canvas, iconic Tiffany/soft blue, sage & teal, Playfair + Montserrat
+   ========================================================================== */
+:root,
+[data-theme="atelier"] {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-body: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Surfaces */
+  --bg-canvas: #F4F3F0;
+  --bg-canvas-pattern: radial-gradient(circle at 86% 0%, rgba(183, 218, 225, 0.55) 0%, rgba(220, 239, 238, 0.28) 32%, rgba(244, 243, 240, 0) 64%);
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #FFFFFF;
+  --bg-surface-muted: #EDEAE4;
+  --bg-surface-tint: #E7F4F6;
+  --bg-hero-card: linear-gradient(145deg, #1E4148 0%, #2B5E6A 62%, #367885 100%);
+  --bg-dock: rgba(255, 255, 255, 0.88);
+
+  /* Borders */
+  --border-subtle: rgba(29, 26, 22, 0.07);
+  --border-strong: rgba(29, 26, 22, 0.14);
+  --border-accent: rgba(44, 97, 109, 0.24);
+  --card-border-width: 1px;
+
+  /* Text / Ink (all WCAG AA+ verified) */
+  --ink-primary: #1D1A16;      /* 15.8:1 on #F4F3F0, 17.5:1 on #FFF */
+  --ink-secondary: #584E41;    /* 7.3:1 on #FFF */
+  --ink-muted: #6F6353;        /* 5.5:1 on #FFF, 4.9:1 on #F4F3F0 */
+  --ink-on-dark: #F7FBFC;      /* 11.4:1 on #1E4148 */
+  --ink-on-dark-muted: #CBE3E8;/* 8.1:1 on #1E4148 */
+  --ink-on-brand: #FFFFFF;     /* 6.8:1 on #2C616D */
+
+  /* Brand Palette (chosen theme + Tiffany refinement) */
+  --brand-fill: #4AA1B5;       /* Iconic Tiffany-teal for fills, rings, icons */
+  --brand-luminous: #81D8D0;   /* Pure Tiffany blue highlight for dark surfaces & strokes */
+  --brand-deep: #2C616D;       /* Accessible interactive text & primary button (6.8:1 on #FFF) */
+  --brand-darker: #1E4148;     /* Hero card & high-emphasis dark surface */
+  --brand-soft: #DBECF0;       /* Soft Tiffany pill/badge fill */
+  --brand-soft-ink: #16373E;   /* 10.6:1 on #DBECF0 */
+
+  /* Semantic & Curated Pops of Color */
+  --sage-fill: #55AA7E;
+  --sage-deep: #296346;        /* 6.9:1 on #FFF */
+  --sage-soft: #E3F3EA;
+  --sage-soft-ink: #1A4831;    /* 9.6:1 on #E3F3EA */
+
+  --sky-fill: #64A6E8;         /* Baby blue pop */
+  --sky-deep: #215794;         /* 7.3:1 on #FFF */
+  --sky-soft: #E9F3FD;
+  --sky-soft-ink: #173F6E;     /* 9.8:1 on #E9F3FD */
+
+  --coral-fill: #E6766E;       /* Cool-girl coral-rose pop */
+  --coral-deep: #A6362F;       /* 6.1:1 on #FFF */
+  --coral-soft: #FDEEEA;
+  --coral-soft-ink: #7A231E;   /* 9.2:1 on #FDEEEA */
+
+  --gold-fill: #DFA63B;        /* Warm honey-gold pop */
+  --gold-deep: #855808;        /* 6.0:1 on #FFF */
+  --gold-soft: #FCF3E1;
+  --gold-soft-ink: #644104;    /* 8.8:1 on #FCF3E1 */
+
+  --orchid-fill: #967AD6;      /* Soft orchid-lavender pop */
+  --orchid-deep: #553B91;      /* 7.5:1 on #FFF */
+  --orchid-soft: #F2EEFB;
+  --orchid-soft-ink: #3E296E;  /* 10.4:1 on #F2EEFB */
+
+  /* Shadows & Radii overrides */
+  --shadow-card: 0 6px 22px -6px rgba(30, 65, 72, 0.08), 0 1px 3px rgba(29, 26, 22, 0.04);
+  --shadow-elevated: 0 14px 32px -8px rgba(30, 65, 72, 0.16), 0 2px 6px rgba(29, 26, 22, 0.06);
+  --shadow-dock: 0 10px 30px -4px rgba(30, 65, 72, 0.16), 0 0 0 1px rgba(29, 26, 22, 0.06);
+  --radius-card: 22px;
+  --sticker-display: none;
+  --tiffany-fill: #81D8D0;
+  --baby-fill: #B9DDF6;
+  --on-tiffany: #12363C;
+  --on-tiffany-muted: #1C4A52;
+}
+
+/* ==========================================================================
+   THEME 2: VELVET MIDNIGHT
+   Rich obsidian espresso dark mode, luminous Tiffany blue glow, frosted glass
+   ========================================================================== */
+[data-theme="midnight"] {
+  --tiffany-fill: #81D8D0;
+  --baby-fill: #7AB8F5;
+  --on-tiffany: #10282C;
+  --on-tiffany-muted: #1C4A52;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Surfaces */
+  --bg-canvas: #0E0D0B;
+  --bg-canvas-pattern: radial-gradient(circle at 82% 2%, rgba(75, 161, 180, 0.22) 0%, rgba(82, 173, 169, 0.08) 34%, rgba(14, 13, 11, 0) 65%);
+  --bg-surface: #1A1815;
+  --bg-surface-elevated: #23201C;
+  --bg-surface-muted: #26221D;
+  --bg-surface-tint: rgba(111, 179, 195, 0.12);
+  --bg-hero-card: linear-gradient(145deg, #132C32 0%, #1C3F47 58%, #224E57 100%);
+  --bg-dock: rgba(26, 24, 21, 0.86);
+
+  /* Borders */
+  --border-subtle: rgba(235, 237, 222, 0.09);
+  --border-strong: rgba(235, 237, 222, 0.18);
+  --border-accent: rgba(129, 216, 208, 0.35);
+  --card-border-width: 1px;
+
+  /* Text / Ink (WCAG AA+ on #0E0D0B and #1A1815) */
+  --ink-primary: #F4F3EE;      /* 16.4:1 on #1A1815 */
+  --ink-secondary: #C8C2B8;    /* 10.1:1 on #1A1815 */
+  --ink-muted: #9A9286;        /* 5.8:1 on #1A1815 */
+  --ink-on-dark: #F7FBFC;
+  --ink-on-dark-muted: #B8DCE3;
+  --ink-on-brand: #0B191C;     /* 10.5:1 on #81D8D0 */
+
+  /* Brand Palette */
+  --brand-fill: #6FB3C3;
+  --brand-luminous: #81D8D0;
+  --brand-deep: #81D8D0;       /* Luminous Tiffany for interactive text on dark (10.7:1) */
+  --brand-darker: #12292E;
+  --brand-soft: rgba(129, 216, 208, 0.16);
+  --brand-soft-ink: #A6EAE3;   /* 10.2:1 on tinted dark */
+
+  /* Semantic & Pops */
+  --sage-fill: #74C69D;
+  --sage-deep: #86D4AC;
+  --sage-soft: rgba(116, 198, 157, 0.16);
+  --sage-soft-ink: #A8E5C5;
+
+  --sky-fill: #7AB8F5;
+  --sky-deep: #8EC4FA;
+  --sky-soft: rgba(122, 184, 245, 0.16);
+  --sky-soft-ink: #B3D7FC;
+
+  --coral-fill: #F28B82;
+  --coral-deep: #F6A199;
+  --coral-soft: rgba(242, 139, 130, 0.16);
+  --coral-soft-ink: #FAC0BA;
+
+  --gold-fill: #F0C05A;
+  --gold-deep: #F5CE78;
+  --gold-soft: rgba(240, 192, 90, 0.16);
+  --gold-soft-ink: #F9DE9F;
+
+  --orchid-fill: #B69CEB;
+  --orchid-deep: #C5B0F2;
+  --orchid-soft: rgba(182, 156, 235, 0.16);
+  --orchid-soft-ink: #D8CAF7;
+
+  /* Shadows & Radii overrides */
+  --shadow-card: 0 10px 28px -8px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-elevated: 0 16px 36px -6px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(129, 216, 208, 0.2);
+  --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(235, 237, 222, 0.12);
+  --radius-card: 18px;
+  --sticker-display: none;
+}
+
+/* ==========================================================================
+   THEME 3: COOL GIRL SCRAPBOOK (Stickers Theme)
+   Butter-cream dot-grid paper, crisp ink borders, offset tactile shadows,
+   Tiffany + baby blue + coral/matcha pops, crafted SVG die-cut stickers
+   ========================================================================== */
+[data-theme="stickers"] {
+  --tiffany-fill: #81D8D0;
+  --baby-fill: #B9DDF6;
+  --on-tiffany: #12363C;
+  --on-tiffany-muted: #1C4A52;
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Surfaces */
+  --bg-canvas: #FBF6EC;
+  --bg-canvas-pattern:
+    radial-gradient(rgba(147, 131, 108, 0.22) 1.1px, transparent 1.1px),
+    radial-gradient(circle at 92% 4%, rgba(129, 216, 208, 0.34) 0%, rgba(251, 246, 236, 0) 48%);
+  --bg-canvas-size: 18px 18px, 100% 100%;
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #FFFDF9;
+  --bg-surface-muted: #F3ECDC;
+  --bg-surface-tint: #DFF5F3;
+  --bg-hero-card: linear-gradient(140deg, #1A4D57 0%, #276E7A 68%, #348A96 100%);
+  --bg-dock: #FFFFFF;
+
+  /* Borders */
+  --border-subtle: #231F1A;
+  --border-strong: #1D1A16;
+  --border-accent: #1D1A16;
+  --card-border-width: 1.5px;
+
+  /* Text / Ink */
+  --ink-primary: #1D1A16;
+  --ink-secondary: #4D453B;
+  --ink-muted: #695E50;
+  --ink-on-dark: #FFFFFF;
+  --ink-on-dark-muted: #D5F1EE;
+  --ink-on-brand: #FFFFFF;
+
+  /* Brand Palette */
+  --brand-fill: #45A8B5;
+  --brand-luminous: #81D8D0;
+  --brand-deep: #1E5F6B;       /* 7.1:1 on #FFF */
+  --brand-darker: #15454E;
+  --brand-soft: #D6F2F0;
+  --brand-soft-ink: #123B42;   /* 10.8:1 on #D6F2F0 */
+
+  /* Semantic & Punchy Scrapbook Pops */
+  --sage-fill: #5DC08C;
+  --sage-deep: #1F6341;
+  --sage-soft: #DCF5E7;
+  --sage-soft-ink: #15452D;
+
+  --sky-fill: #69B2F7;
+  --sky-deep: #1E5594;
+  --sky-soft: #DFEFFD;
+  --sky-soft-ink: #143A66;
+
+  --coral-fill: #F26B7A;
+  --coral-deep: #A62B3A;
+  --coral-soft: #FFE4E8;
+  --coral-soft-ink: #781B27;
+
+  --gold-fill: #F5C249;
+  --gold-deep: #7D5205;
+  --gold-soft: #FFF3D1;
+  --gold-soft-ink: #5E3D03;
+
+  --orchid-fill: #A485E8;
+  --orchid-deep: #523691;
+  --orchid-soft: #EFE8FD;
+  --orchid-soft-ink: #3B246B;
+
+  /* Tactile Scrapbook Shadows */
+  --shadow-card: 3px 3px 0px #CFE8E6;
+  --shadow-elevated: 4px 4px 0px #1D1A16;
+  --shadow-dock: 3px 4px 0px #1D1A16;
+  --radius-card: 18px;
+  --sticker-display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 0ms;
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}

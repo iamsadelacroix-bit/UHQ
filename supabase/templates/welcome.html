@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="supported-color-schemes" content="light dark" />
+    <title>Welcome to Life HQ</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; padding: 0; background: #F4F3F0; }
+      .canvas { background: #F4F3F0; }
+      .card { background: #FFFFFF; }
+      .ink { color: #1D1A16; }
+      .muted { color: #6F6353; }
+      .brand { color: #2C616D; }
+      .button { background: #2C616D; color: #FFFFFF; }
+      .step { background: #E7F4F6; }
+      @media (prefers-color-scheme: dark) {
+        body, .canvas { background: #0E0D0B !important; }
+        .card { background: #1A1815 !important; }
+        .ink { color: #F4F3EE !important; }
+        .muted { color: #C8C2B8 !important; }
+        .brand { color: #81D8D0 !important; }
+        .button { background: #81D8D0 !important; color: #0B191C !important; }
+        .step { background: #1C3F47 !important; }
+      }
+    </style>
+  </head>
+  <body style="margin:0;padding:0;background:#F4F3F0;">
+    <table role="presentation" class="canvas" width="100%" cellspacing="0" cellpadding="0" bgcolor="#F4F3F0" style="background:#F4F3F0;padding:28px 14px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" class="card" width="100%" cellspacing="0" cellpadding="0" bgcolor="#FFFFFF" style="max-width:560px;background:#FFFFFF;border-radius:24px;">
+            <tr>
+              <td class="brand" style="padding:28px 24px 8px;font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#2C616D;">LIFE HQ</td>
+            </tr>
+            <tr>
+              <td class="ink" style="padding:8px 24px 0;font-family:Georgia,'Times New Roman',serif;font-size:32px;line-height:1.2;color:#1D1A16;">Welcome in. Your Life HQ is ready.</td>
+            </tr>
+            <tr>
+              <td class="ink" style="padding:16px 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#1D1A16;">
+                Life HQ is your whole life in one gorgeous place. Plans, routines, wellness, money, and the little notes that keep a week feeling kind, all private to you.
+              </td>
+            </tr>
+            <tr>
+              <td class="ink" style="padding:22px 24px 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;color:#1D1A16;">A gentle way to start</td>
+            </tr>
+            <tr>
+              <td style="padding:0 24px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                  <tr><td class="step ink" style="background:#E7F4F6;border-radius:16px;padding:12px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#1D1A16;">1. Set up Today and your routines.</td></tr>
+                  <tr><td style="height:8px;"></td></tr>
+                  <tr><td class="step ink" style="background:#E7F4F6;border-radius:16px;padding:12px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#1D1A16;">2. Plan your week.</td></tr>
+                  <tr><td style="height:8px;"></td></tr>
+                  <tr><td class="step ink" style="background:#E7F4F6;border-radius:16px;padding:12px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#1D1A16;">3. Log water, meals, and mood.</td></tr>
+                  <tr><td style="height:8px;"></td></tr>
+                  <tr><td class="step ink" style="background:#E7F4F6;border-radius:16px;padding:12px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#1D1A16;">4. Track money and paydays.</td></tr>
+                  <tr><td style="height:8px;"></td></tr>
+                  <tr><td class="step ink" style="background:#E7F4F6;border-radius:16px;padding:12px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#1D1A16;">5. Add appointments.</td></tr>
+                  <tr><td style="height:8px;"></td></tr>
+                  <tr><td class="step ink" style="background:#E7F4F6;border-radius:16px;padding:12px 14px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.45;color:#1D1A16;">6. Ask the AI life coach, then make it yours in Design Studio with themes and stickers.</td></tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td class="ink" style="padding:22px 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#1D1A16;">
+                On iPhone, open Life HQ in Safari, tap Share, then Add to Home Screen. On a Mac, use Safari, then File, then Add to Dock. On Windows, install Life HQ from Chrome or Edge. It opens like its own little app.
+              </td>
+            </tr>
+            <tr>
+              <td class="muted" style="padding:12px 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#6F6353;">
+                Need a hand? Write to <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a>. We’re glad you’re here.
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px 24px 28px;">
+                <a class="button" href="{{OPEN_URL}}" style="display:inline-block;background:#2C616D;color:#FFFFFF;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:700;padding:16px 26px;border-radius:18px;">Open Life HQ</a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
