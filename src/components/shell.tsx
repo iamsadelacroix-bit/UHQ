@@ -106,7 +106,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     if ("serviceWorker" in navigator) {
       void navigator.serviceWorker.register("/sw.js").then((registration) => {
         refresh = () => {
-          if (document.visibilityState === "visible") void registration.update();
+          if (document.visibilityState === "visible") void registration.update().catch(() => undefined);
         };
         document.addEventListener("visibilitychange", refresh);
       });

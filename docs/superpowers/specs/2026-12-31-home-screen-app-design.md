@@ -13,7 +13,11 @@
 Teal look, fonts, three themes, every section, all saved data, no database migration.
 
 ## Not in this work
-Bank connections, App Store listing. Nothing goes to `main` until the owner says so.
+App Store listing. Nothing goes to `main` until the owner says so.
+
+## Added after approval
+- Bank connections: the finished `plaid` branch is merged in. Only the owner can connect until `PLAID_OPEN_TO_ALL` is set. It stays hidden until `PLAID_CLIENT_ID` and `PLAID_SECRET` exist in Vercel. The legal text changed, so everyone agrees once more.
+- Notifications can be turned on and off in Settings, one row per phone; dead ones are cleaned up by the briefing job.
 
 ## Approaches
 - *Offline:* (a) Next's experimental `useOffline`, which only retries navigations while the app is already open; (b) a service worker that keeps page shells. Picked (b): the request is to open cold with no signal. Shells carry no personal data; `/api` and `/auth` are never cached.

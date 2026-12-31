@@ -82,7 +82,7 @@ export function ClockProvider({ children }: { children: React.ReactNode }) {
     const tick = () => sync(false);
     const resume = () => {
       sync(true);
-      void navigator.serviceWorker?.getRegistration().then((registration) => registration?.update());
+      void navigator.serviceWorker?.getRegistration().then((registration) => registration?.update()).catch(() => undefined);
     };
     const onVisible = () => {
       if (document.visibilityState === "visible") resume();

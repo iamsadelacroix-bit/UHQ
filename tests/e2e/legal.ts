@@ -14,6 +14,9 @@ export async function acceptLegalIfNeeded(page: Page) {
   const setup = page.getByRole("heading", { name: "Set up Life HQ" });
   const today = page.getByRole("heading", { name: /Good (morning|afternoon|evening|night)|Today|Welcome/ });
   await expect(review.or(setup).or(today)).toBeVisible({ timeout: 20000 });
+  // The agreement check finishes just after the first screen paints, and may switch to "Please review".
+  const consent = await page.request.get("/api/consent");
+  if (consent.ok() && !(await consent.json()).current) await expect(review).toBeVisible({ timeout: 20000 });
   if (await review.isVisible().catch(() => false)) {
     await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
     await page.getByRole("checkbox", { name: /Privacy Policy/ }).check();
