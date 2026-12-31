@@ -38,6 +38,7 @@ import { apiFetch } from "@/lib/api-client";
 import { useLife } from "@/lib/store";
 import { Button, Card, Field, Modal, inputClass } from "./ui";
 import { WelcomeTour } from "./welcome-tour";
+import { SmartAdd } from "./smart-add";
 
 const ICONS = {
   today: Home,
@@ -377,7 +378,7 @@ function QuickAdd({ open, date, onClose }: { open: boolean; date?: string | null
   const { update } = useLife();
   const { now, zone } = useClock();
   const router = useRouter();
-  const [kind, setKind] = useState("dump");
+  const [kind, setKind] = useState("smart");
   const [title, setTitle] = useState("");
   const today = date || todayISO(now, zone);
 
@@ -413,16 +414,17 @@ function QuickAdd({ open, date, onClose }: { open: boolean; date?: string | null
     <Modal title="Quick add" open={open} onClose={onClose}>
       <div className="grid gap-3">
         <div className="flex flex-wrap gap-2">
-          {[["dump", "Brain dump"], ["task", "Task"], ["appointment", "Appointment"], ["event", "Event"], ["meal", "Meal"], ["water", "Water"], ["expense", "Expense"], ["checkin", "Check-in"]].map(([id, label]) => (
+          {[["smart", "✨ Say it"], ["dump", "Brain dump"], ["task", "Task"], ["appointment", "Appointment"], ["event", "Event"], ["meal", "Meal"], ["water", "Water"], ["expense", "Expense"], ["checkin", "Check-in"]].map(([id, label]) => (
             <button key={id} className={`tap rounded-full px-3 py-2 text-sm ${kind === id ? "chip-on" : "border border-[var(--line)]"}`} onClick={() => setKind(id)}>{label}</button>
           ))}
         </div>
-        {kind !== "water" && kind !== "checkin" ? (
+        {kind === "smart" ? <SmartAdd onDone={onClose} /> : null}
+        {kind !== "smart" && kind !== "water" && kind !== "checkin" ? (
           <Field label={kind === "dump" ? "What's on your mind?" : kind === "expense" ? "Amount" : "Title"}>
             <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} />
           </Field>
         ) : null}
-        <Button onClick={save}>Save</Button>
+        {kind !== "smart" ? <Button onClick={save}>Save</Button> : null}
       </div>
     </Modal>
   );

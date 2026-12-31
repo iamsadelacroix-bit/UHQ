@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { shrinkImage } from "@/lib/shrink-image";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, Flower2, Home, MapPin, Sparkles, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -401,6 +402,7 @@ export function VisionScreen() {
   const items = data.vision_items.filter((item) => item.board_id === board?.id);
   const images = items.filter((item) => item.kind === "image" && item.image_url);
   const [statement, setStatement] = useState("");
+  const [pictureError, setPictureError] = useState("");
 
   function ensureBoard() {
     if (board) return board.id;
@@ -415,24 +417,32 @@ export function VisionScreen() {
       title="North star"
       heading="Vision Board"
       subtitle={board?.title ?? `${year} vision`}
-      action={<label className="icon-btn primary" aria-label="Add a picture">+<input id="vision-picture" className="sr-only" type="file" accept="image/*" onChange={(event) => {
-        const file = event.target.files?.[0];
-        if (!file || file.size > 400_000) return;
-        const reader = new FileReader();
-        reader.onload = () => {
+      action={<label className="icon-btn primary" aria-label="Add a picture">+<input id="vision-picture" className="sr-only" type="file" accept="image/*" multiple onChange={(event) => {
+        const input = event.target;
+        const files = Array.from(input.files ?? []).slice(0, 6);
+        if (!files.length) return;
+        void (async () => {
+          const pictures: string[] = [];
+          for (const file of files) {
+            try { pictures.push(await shrinkImage(file)); } catch { /* not a readable picture */ }
+          }
+          input.value = "";
+          if (!pictures.length) return setPictureError("That picture could not be read. Try a screenshot or a JPEG.");
+          setPictureError("");
           const boardId = ensureBoard();
-          update((draft) => { draft.vision_items.unshift({ id: uid(), board_id: boardId, kind: "image", body: file.name, image_url: String(reader.result ?? ""), goal_id: null, milestone_id: null, updated_at: nowIso() }); });
-        };
-        reader.readAsDataURL(file);
+          update((draft) => { for (const picture of pictures) draft.vision_items.unshift({ id: uid(), board_id: boardId, kind: "image", body: "", image_url: picture, goal_id: null, milestone_id: null, updated_at: nowIso() }); });
+        })();
       }} /></label>}
       sections={[
         { id: "board", title: "Vision board", span: "full", node: (
           <div className="grid gap-3">
+            {pictureError ? <p className="text-sm" role="alert">{pictureError}</p> : null}
             {images.length ? (
               <div className="vision-grid">
                 {images.map((item, index) => (
                   <figure key={item.id} className="vision-tile">
-                    <img src={item.image_url} alt={item.body} />
+                    <img src={item.image_url} alt={item.body || "Vision board picture"} />
+                    <button className="text-sm text-[var(--brand)]" onClick={() => update((draft) => { draft.vision_items = draft.vision_items.filter((row) => row.id !== item.id); })}>Remove</button>
                     <figcaption>
                       <p className="vk">{["Home", "Money", "Wellness", "Adventure"][index] ?? "Vision"}</p>
                       <p className="vt">{item.body}</p>

@@ -533,6 +533,7 @@ export interface CoachPrefs {
   keySaved: boolean;
   acknowledged: boolean;
   aiConsent: boolean;
+  captureConsent: boolean;
 }
 
 export interface Prefs {

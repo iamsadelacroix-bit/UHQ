@@ -7,6 +7,7 @@ import { useToday } from "@/lib/clock";
 import { dedupeImport, guessMapping, mapRows, parseCsv, type CsvMapping } from "@/lib/csv";
 import { nowIso, uid } from "@/lib/ids";
 import { bankDataStale, formatMoney, latestBankDate, nextPayday, safeToSpend, spentInRange } from "@/lib/money";
+import { PaydaySetup } from "@/components/payday-setup";
 import { useLife } from "@/lib/store";
 import { Button, Card, Empty, Field, ListRow, Modal, PageTitle, Progress, Tabs, inputClass } from "../ui";
 
@@ -49,7 +50,8 @@ export function MoneyOverviewScreen() {
       <div>
         <PageTitle title="Money" />
         <MoneyNav current="/money" />
-        <Empty title="Your money space is ready ✨ Add an account or import a statement to see what is safe to spend." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/money/transactions"><Button>+ Add now</Button></Link><Button variant="ghost" onClick={() => update((draft) => { draft.settings.payday_cadence = "biweekly"; draft.settings.payday_weekday = 5; })}>Set up payday</Button></div>} />
+        <Empty title="Your money space is ready ✨ Add an account or import a statement to see what is safe to spend." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/money/transactions"><Button>+ Add now</Button></Link></div>} />
+        {!data.settings.payday_cadence ? <PaydaySetup /> : null}
       </div>
     );
   }
@@ -71,7 +73,7 @@ export function MoneyOverviewScreen() {
           <p className="text-[11px] font-bold tracking-[0.12em]">SAFE TO SPEND TODAY</p>
           <button className="hero-pill" onClick={() => setShowFormula(!showFormula)}>{payday ? `Payday ${formatShort(payday)}` : "How this is calculated"}</button>
         </div>
-        {spend.amount == null ? <p className="mt-3">Balance only until payday is set: {formatMoney(spend.checking, hide)}. <button className="underline" onClick={() => update((draft) => { draft.settings.payday_cadence = "biweekly"; draft.settings.payday_weekday = 5; draft.settings.payday_anchor = today; })}>Set your payday</button></p>
+        {spend.amount == null ? <div className="mt-3"><p>Balance only until payday is set: {formatMoney(spend.checking, hide)}.</p><PaydaySetup /></div>
           : spend.overBy ? <p className="amt">$0, over plan by {formatMoney(spend.overBy, hide)}</p>
           : <div className="money-amt-row"><p className="amt">{formatMoney(spend.amount, hide)}</p>{checking ? <p className="text-sm font-semibold">Checking {formatMoney(checking.balance, hide)}</p> : null}</div>}
         <p className="text-sm">After {formatMoney(spend.bills, hide)} bills, {formatMoney(spend.savings, hide)} savings & {formatMoney(spend.buffer, hide)} buffer</p>
