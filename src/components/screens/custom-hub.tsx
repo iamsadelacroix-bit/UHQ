@@ -10,7 +10,7 @@ export function CustomHubScreen({ id }: { id: string }) {
   const { data } = useLife();
   const hub = data.settings.prefs.customHubs.find((item) => item.id === id);
   if (!hub) {
-    return <Empty title="This hub is not on your account. You can make a new one in More." />;
+    return <Empty title="This hub is not on your account. You can make a new one in Hubs." />;
   }
   return (
     <HubPage

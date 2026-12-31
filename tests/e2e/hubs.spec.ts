@@ -10,8 +10,9 @@ test("every hub opens and the main create flow works", async ({ page }) => {
   await demo(page);
 
   await page.goto("/tasks");
-  await page.getByLabel("New task").fill("Hub task");
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill("Hub task");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Hub task")).toBeVisible();
 
   await page.goto("/planner/week");
@@ -44,9 +45,10 @@ test("every hub opens and the main create flow works", async ({ page }) => {
   await expect(page.getByText(/Good morning, Alex\. Here is /)).toBeVisible();
 
   await page.goto("/career");
-  await page.getByLabel("Organization").fill("Corner Shop");
-  await page.getByLabel("Role").fill("Clerk");
   await page.getByRole("button", { name: "Add application" }).click();
+  await page.getByLabel("Organization").fill("Corner Shop");
+  await page.getByRole("textbox", { name: "Role" }).fill("Clerk");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Corner Shop")).toBeVisible();
 
   await page.goto("/documents");
@@ -84,7 +86,7 @@ test("today does not repeat the same priority tasks in a second list", async ({ 
   await demo(page);
   await expect(page.getByRole("heading", { name: "Top 3 priorities" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Due today" })).toHaveCount(0);
-  await expect(page.getByText("What’s next").first()).toBeVisible();
+  await expect(page.getByText(/What’s next|Happening now/).first()).toBeVisible();
 });
 
 test("today can log water, add a habit, update a shortcut, and pin a tab", async ({ page }) => {

@@ -23,5 +23,5 @@ export async function POST(request: Request) {
       await supabase?.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     }
   }
-  return NextResponse.json({ ok: true, message: "If this email has an account, a sign-in code was sent. On the free Supabase email service, codes only reach project team addresses." });
+  return NextResponse.json({ ok: true, message: "If that email has an account, a code is on its way." });
 }

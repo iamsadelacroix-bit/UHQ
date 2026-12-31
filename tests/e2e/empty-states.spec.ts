@@ -50,6 +50,7 @@ test("empty states stay warm, skip sad faces, and open the add flow", async ({ p
   await page.waitForTimeout(400);
   await page.screenshot({ path: "/opt/cursor/artifacts/iphone-empty-life.png" });
   await page.getByRole("button", { name: "+ Add now" }).click();
+  await page.getByRole("dialog", { name: "New routine" }).getByRole("button", { name: "Save", exact: true }).click();
   await expect(homeEmpty).toHaveCount(0);
 
   await page.goto("/wellness/meals");

@@ -12,11 +12,12 @@ test("iPhone month view opens the last December row and the hint add buttons", a
   await demo(page);
   await page.goto("/planner/month");
   await expect(page.getByRole("heading", { name: "Month" })).toBeVisible();
-  for (let step = 0; step < 14 && !(await page.getByText("2026-12").isVisible().catch(() => false)); step += 1) {
-    const label = await page.locator("text=/^\\d{4}-\\d{2}$/").first().textContent();
-    await page.getByRole("button", { name: label && label > "2026-12" ? "Previous" : "Next" }).click();
+  const shown = page.locator(".screen-subtitle");
+  for (let step = 0; step < 14 && (await shown.innerText()) !== "December 2026"; step += 1) {
+    const label = await shown.innerText();
+    await page.getByRole("button", { name: new Date(label) > new Date("December 2026") ? "Previous" : "Next" }).click();
   }
-  await expect(page.getByText("2026-12")).toBeVisible();
+  await expect(shown).toHaveText("December 2026");
 
   const lastRow = page.locator(".month-grid .month-day").last();
   await expect(lastRow).toHaveAttribute("aria-label", "Dec 31");

@@ -23,7 +23,7 @@ async function disconnect(page: Page) {
 test("connects a bank, fills in money, and disconnects", async ({ page }) => {
   await openMoney(page, "good");
   await page.getByRole("button", { name: "Connect your bank" }).click();
-  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  await expect(page.getByText(/^Updated [^.]*\. New activity comes in by itself\.$/)).toBeVisible();
   await expect(page.getByText("Everyday Checking ··4321")).toBeVisible();
   await page.goto("/money/transactions");
   await expect(page.getByText("Corner Cafe").first()).toBeVisible();
@@ -40,7 +40,7 @@ test("asks to sign in again when the bank wants it", async ({ page }) => {
   await page.getByRole("button", { name: "Connect your bank" }).click();
   await expect(page.getByText("Your bank wants you to sign in again.")).toBeVisible();
   await page.getByRole("button", { name: "Sign in again" }).click();
-  await expect(page.getByText(/^Up to date/)).toBeVisible();
+  await expect(page.getByText(/^Updated [^.]*\. New activity comes in by itself\.$/)).toBeVisible();
   await expect(page.getByText("Your bank wants you to sign in again.")).toHaveCount(0);
   await disconnect(page);
 });

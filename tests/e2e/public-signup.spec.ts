@@ -102,8 +102,9 @@ test("two strangers stay isolated from each other and from the admin", async ({ 
   await signIn(page, first.email, first.password);
   await finishSetup(page, first.name);
   await page.goto("/tasks");
-  await page.getByLabel("New task").fill("One private task");
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill("One private task");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("One private task")).toBeVisible();
   const firstData = await page.request.get("/api/data");
   const firstTask = (await firstData.json()).tasks.find((task: { title: string }) => task.title === "One private task");
@@ -126,8 +127,6 @@ test("two strangers stay isolated from each other and from the admin", async ({ 
 
   const adminLogin = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
   expect(adminLogin.ok()).toBeTruthy();
-  const family = await request.get("/api/family");
-  expect(family.ok()).toBeTruthy();
-  const listed = await family.json();
-  expect((listed.members ?? []).some((member: { email: string }) => member.email === first.email || member.email === second.email)).toBeFalsy();
+  const own = await (await request.get("/api/data")).json();
+  expect(own.tasks.some((task: { title: string }) => task.title === "One private task")).toBeFalsy();
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, apiGet } from "@/lib/api-client";
+import { apiFetch as send, apiGet } from "@/lib/api-client";
 import { createClient } from "@/lib/supabase/client";
 import { useLife } from "@/lib/store";
 import { starterThemes } from "@/lib/prefs";
@@ -10,6 +10,11 @@ import { Button, Card, Field, inputClass } from "../ui";
 import { LegalLinks } from "../legal-links";
 import { Turnstile } from "../turnstile";
 import { ResendVerification } from "../check-email";
+
+/** Without a signal the request itself fails, so answer in words instead of doing nothing. */
+function apiFetch(path: string, init: RequestInit) {
+  return send(path, init).catch(() => Response.json({ error: "No connection. Try again when you are online." }, { status: 503 }));
+}
 
 export function SignInScreen() {
   const router = useRouter();
@@ -73,8 +78,9 @@ export function SignInScreen() {
       body: JSON.stringify({ email }),
     });
     const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return setMessage(payload.error ?? "That didn't send. Try again.");
     setCodeSent(true);
-    setMessage(payload.message ?? "If this is the owner email, a sign-in code was sent.");
+    setMessage(payload.message ?? "If that email has an account, a code is on its way.");
   }
 
   async function verifyCode() {
@@ -189,7 +195,7 @@ export function SetupScreen() {
         ) : null}
         {step === 2 ? (
           <div className="grid gap-2">
-            <p className="text-sm">Choose the hubs you want close by. The rest stay in More.</p>
+            <p className="text-sm">Choose the hubs you want close by. The rest stay in Hubs.</p>
             {["money", "home", "appointments", "beauty", "vision", "coach"].map((id) => (
               <label key={id} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={!data.settings.prefs.hiddenTabs.includes(id)} onChange={() => update((draft) => {

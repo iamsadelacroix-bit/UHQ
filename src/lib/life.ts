@@ -1,4 +1,4 @@
-import { addDays, addMonths, diffDays, formatTime, startOfWeek, timesOverlap, weekdayIndex } from "./dates";
+import { addDays, addMonths, diffDays, formatTime, startOfWeek, timesOverlap, weekdayIndex, formatShort } from "./dates";
 import type { BeautyItem, LifeData, Routine } from "./types";
 
 export function addBeautyInterval(iso: string, count: number, unit: BeautyItem["interval_unit"]): string {
@@ -118,14 +118,14 @@ export function headsUp(data: LifeData, today: string, days = 7): HeadsUp[] {
           flags.push({
             id: `${date}-overlap-${a}-${b}`,
             date,
-            message: `${blocks[a].title} overlaps ${blocks[b].title} on ${date}.`,
+            message: `${blocks[a].title} overlaps ${blocks[b].title} on ${formatShort(date)}.`,
           });
         }
       }
     }
 
     if (blocks.length >= 6) {
-      flags.push({ id: `${date}-packed`, date, message: `${date} has ${blocks.length} timed plans. That day looks packed.` });
+      flags.push({ id: `${date}-packed`, date, message: `${formatShort(date)} has ${blocks.length} timed plans. That day looks packed.` });
     }
 
     for (let index = 1; index < blocks.length; index += 1) {

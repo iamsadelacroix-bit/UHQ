@@ -21,7 +21,7 @@ test("security headers are present and analytics stays off without PostHog", asy
   await page.waitForURL(/\/today/);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByText("Analytics stays off until PostHog is configured.")).toBeVisible();
+  await expect(page.getByText("Usage reports are off. Nothing is sent.")).toBeVisible();
   await expect(page.getByLabel("Share anonymous usage and error reports")).not.toBeChecked();
   expect(posthogCalls).toEqual([]);
 });

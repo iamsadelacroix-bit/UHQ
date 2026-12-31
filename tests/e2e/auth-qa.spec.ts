@@ -43,7 +43,7 @@ async function signOut(page: Page) {
   await page.waitForURL(/\/sign-in/, { timeout: 20000 });
 }
 
-test("invite, password, code, reset, and sign-out stay isolated", async ({ page, request, browser }) => {
+test("password, code, and sign-out stay isolated", async ({ page, request, browser }) => {
   const stamp = Date.now();
   const memberA = { email: `maya-${stamp}@example.com`, password: "member-pass-123", name: "Maya" };
   const memberB = { email: `noah-${stamp}@example.com`, password: "member-pass-456", name: "Noah" };
@@ -58,11 +58,7 @@ test("invite, password, code, reset, and sign-out stay isolated", async ({ page,
   expect(adminLogin.ok()).toBeTruthy();
 
   for (const member of [memberA, memberB]) {
-    const inviteResponse = await request.post("/api/family", { data: { action: "invite", label: member.name } });
-    expect(inviteResponse.ok()).toBeTruthy();
-    const invite = (await inviteResponse.json()).code as string;
     await page.goto("/sign-up");
-    await page.getByLabel("Family invite (optional)").fill(invite);
     await page.getByLabel("Email").fill(member.email);
     await page.getByLabel("Password").fill(member.password);
     await page.getByRole("checkbox", { name: /Terms of Use and the Privacy Policy/ }).check();
@@ -75,8 +71,9 @@ test("invite, password, code, reset, and sign-out stay isolated", async ({ page,
   await signIn(page, memberA.email, memberA.password);
   await finishSetup(page, memberA.name);
   await page.goto("/tasks");
-  await page.getByLabel("New task").fill("Maya private task");
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill("Maya private task");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Maya private task")).toBeVisible();
   await page.goto("/design");
   await page.locator("button.press").filter({ hasText: "Cool Girl Scrapbook" }).click();
@@ -133,18 +130,7 @@ test("invite, password, code, reset, and sign-out stay isolated", async ({ page,
   await page.waitForURL(/\/today/, { timeout: 20000 });
   await signOut(page);
 
-  const members = await request.get("/api/family");
-  const listed = await members.json();
-  const maya = listed.members.find((item: { email: string }) => item.email === memberA.email);
-  const resetResponse = await request.post("/api/family", { data: { action: "reset", user_id: maya.user_id } });
-  const resetCode = (await resetResponse.json()).code as string;
-  await page.goto("/reset");
-  await page.getByLabel("Email").fill(memberA.email);
-  await page.getByLabel("Reset code").fill(resetCode);
-  await page.getByLabel("New password").fill("member-pass-789");
-  await page.getByRole("button", { name: "Save password" }).click();
-  await page.waitForURL(/\/sign-in/, { timeout: 20000 });
-  await signIn(page, memberA.email, "member-pass-789");
+  await signIn(page, memberA.email, memberA.password);
   await page.waitForURL(/\/today/, { timeout: 20000 });
   await page.goto("/tasks");
   await expect(page.getByText("Maya private task")).toBeVisible();
@@ -166,7 +152,7 @@ test("invite, password, code, reset, and sign-out stay isolated", async ({ page,
 
   const other = await browser.newContext();
   const otherPage = await other.newPage();
-  await signIn(otherPage, memberA.email, "member-pass-789");
+  await signIn(otherPage, memberA.email, memberA.password);
   await otherPage.waitForURL(/\/today/, { timeout: 20000 });
   await otherPage.goto("/tasks");
   await expect(otherPage.getByText("Maya private task")).toBeVisible();

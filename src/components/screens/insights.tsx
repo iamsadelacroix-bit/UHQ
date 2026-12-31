@@ -23,7 +23,7 @@ export function InsightsScreen() {
 
   return (
     <div className="hub-insights page-enter">
-      <PageTitle title="Insights" subtitle="Health and spending side by side. Patterns are labeled as patterns, not causes." />
+      <PageTitle title="Insights" subtitle="How you feel and what you spend, side by side." />
       {!hasAny ? <Empty title="Insights grow with you ✨ Log a check-in or a spend and this view will start to fill in." action={<Link href="/wellness"><Button>+ Add now</Button></Link>} /> : null}
       <div className="mb-4 flex gap-2 overflow-x-auto">
         {[7, 14, 30, 60].map((days) => (
@@ -84,16 +84,16 @@ export function InsightsScreen() {
         </div>
       </Card>
       <Card className="mt-4">
-        <h2 className="font-heading text-xl">Coverage</h2>
-        <p className="mt-2 text-sm">{cover.both} days have both a check-in and spending. {cover.checkins} check-in days. {cover.spendDays} spending days. Missing spending days are left out.</p>
+        <h2 className="font-heading text-xl">Days with enough to compare</h2>
+        <p className="mt-2 text-sm">In the last 60 days, {cover.both} have both a check-in and spending. The more you log, the more this can tell you.</p>
         <div className="mt-3"><Progress value={(cover.both / 60) * 100} /></div>
       </Card>
       <Card className="mt-4">
-        <h2 className="font-heading text-xl">Chosen questions</h2>
+        <h2 className="font-heading text-xl">Your questions</h2>
         {data.insight_questions.map((item) => (
           <div key={item.id} className="mt-3 rounded-2xl bg-[var(--page)] p-3">
             <p className="font-medium">{item.question}</p>
-            <p className="mt-1 text-sm">{item.question.toLowerCase().includes("short sleep") ? pattern.message : "This question is saved. A pattern appears after enough paired days."}</p>
+            <p className="mt-1 text-sm">{item.question.toLowerCase().includes("short sleep") ? pattern.message : "This question is saved. An answer appears once enough days have both a check-in and spending."}</p>
           </div>
         ))}
         <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto]">

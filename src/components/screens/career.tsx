@@ -6,112 +6,128 @@ import { addDays, formatShort } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
-import type { ApplicationStatus } from "@/lib/types";
-import { Button, Card, Empty, Field, PageTitle, inputClass } from "../ui";
+import type { Application, ApplicationStatus, CareerContact, CareerGoal, Credential } from "@/lib/types";
+import { FormSheet } from "../form-sheet";
+import { Button, Card, Empty, PageTitle } from "../ui";
 
-const STAGES: ApplicationStatus[] = ["saved", "applied", "interview", "offer", "closed"];
+const STAGES: { id: ApplicationStatus; label: string }[] = [
+  { id: "saved", label: "Saved" }, { id: "applied", label: "Applied" }, { id: "interview", label: "Interview" }, { id: "offer", label: "Offer" }, { id: "closed", label: "Closed" },
+];
+
+type Open =
+  | { kind: "application"; row?: Application }
+  | { kind: "goal"; row?: CareerGoal }
+  | { kind: "credential"; row?: Credential }
+  | { kind: "contact"; row?: CareerContact };
 
 export function CareerScreen() {
   const { data, update } = useLife();
   const { today } = useToday();
+  const [open, setOpen] = useState<Open | null>(null);
   const soon = addDays(today, 30);
   const empty = !data.career_goals.length && !data.applications.length;
-  const [organization, setOrganization] = useState("");
-  const [role, setRole] = useState("");
-  const [goal, setGoal] = useState("");
-  const [credential, setCredential] = useState("");
-  const [contact, setContact] = useState("");
+  const close = () => setOpen(null);
+
+  function line(key: string, name: string, meta: string, onClick: () => void, warn = false) {
+    return (
+      <button key={key} type="button" className="money-line" aria-label={`Edit ${name}`} onClick={onClick}>
+        <b className="block">{name}</b>
+        {meta ? <span className={`block text-sm ${warn ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>{meta}</span> : null}
+      </button>
+    );
+  }
+
+  function save<T extends { id: string }>(rows: T[], id: string | undefined, next: Omit<T, "id">) {
+    const row = rows.find((item) => item.id === id);
+    if (row) Object.assign(row, next);
+    else rows.unshift({ id: uid(), ...next } as T);
+  }
 
   return (
     <div>
-      <PageTitle title="Career" subtitle="Goals, applications, credentials, and contacts." />
-      {empty ? <Empty title="Your career space is ready ✨ Add a goal or an application when you want to track one." action={<Button onClick={() => document.getElementById("career-goal")?.focus()}>+ Add now</Button>} /> : null}
-      <div className="grid gap-3 md:grid-cols-2">
+      <PageTitle title="Career" subtitle="Applications, goals, certificates and people." action={<Button onClick={() => setOpen({ kind: "application" })}>Add application</Button>} />
+      {empty ? <Empty title="Your career space is ready ✨ Add a goal or an application when you want to track one." action={<Button onClick={() => setOpen({ kind: "goal" })}>+ Add now</Button>} /> : null}
+      <div className="grid gap-3">
+        {data.applications.length ? (
+          <Card>
+            <h2 className="font-heading text-xl">Applications</h2>
+            {STAGES.map((stage) => {
+              const rows = data.applications.filter((item) => item.status === stage.id);
+              return rows.length ? (
+                <div key={stage.id} className="mt-3">
+                  <h3 className="text-sm font-bold text-[var(--brand-deep)]">{stage.label}</h3>
+                  {rows.map((item) => {
+                    const late = Boolean(item.follow_up && item.follow_up < today && !["closed", "offer"].includes(item.status));
+                    return line(item.id, item.role, [item.organization, item.follow_up && !["closed", "offer"].includes(item.status) ? `${late ? "follow-up was" : "follow up"} ${formatShort(item.follow_up)}` : ""].filter(Boolean).join(" · "), () => setOpen({ kind: "application", row: item }), late);
+                  })}
+                </div>
+              ) : null;
+            })}
+          </Card>
+        ) : null}
         <Card>
           <h2 className="font-heading text-xl">Goals</h2>
-          {data.career_goals.map((item) => (
-            <div key={item.id} className="mt-3 rounded-2xl bg-[var(--page)] p-3">
-              <div className="flex justify-between gap-2">
-                <p className="font-medium">{item.title}</p>
-                <button className="text-sm text-[var(--brand)]" onClick={() => update((draft) => { draft.career_goals = draft.career_goals.filter((row) => row.id !== item.id); })}>Delete</button>
-              </div>
-              <p className="mt-1 text-sm text-[var(--muted)]">{item.notes || "No notes"}{item.target_date ? ` · ${formatShort(item.target_date)}` : ""}</p>
-            </div>
-          ))}
-          <div className="mt-3 grid gap-2">
-            <Field label="Career goal"><input id="career-goal" className={inputClass} value={goal} onChange={(event) => setGoal(event.target.value)} /></Field>
-            <Button variant="soft" onClick={() => {
-              if (!goal.trim()) return;
-              update((draft) => draft.career_goals.push({ id: uid(), title: goal.trim(), notes: "", target_date: addDays(today, 30), updated_at: nowIso() }));
-              setGoal("");
-            }}>Add goal</Button>
+          {data.career_goals.map((item) => line(item.id, item.title, [item.notes, item.target_date ? `by ${formatShort(item.target_date)}` : ""].filter(Boolean).join(" · "), () => setOpen({ kind: "goal", row: item })))}
+          <Button className="mt-3" variant="soft" onClick={() => setOpen({ kind: "goal" })}>+ Add goal</Button>
+        </Card>
+        <Card>
+          <h2 className="font-heading text-xl">Certificates and licenses</h2>
+          {data.credentials.map((item) => line(item.id, item.name, !item.expires ? "" : item.expires <= today ? `Expired ${formatShort(item.expires)}` : `Expires ${formatShort(item.expires)}`, () => setOpen({ kind: "credential", row: item }), Boolean(item.expires && item.expires <= soon)))}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button variant="soft" onClick={() => setOpen({ kind: "credential" })}>+ Add certificate</Button>
+            <Link href="/documents" className="tap inline-flex items-center text-sm font-semibold text-[var(--brand)]">Open documents</Link>
           </div>
         </Card>
         <Card>
-          <h2 className="font-heading text-xl">Credentials</h2>
-          {data.credentials.map((item) => (
-            <p key={item.id} className="mt-2 text-sm">
-              {item.name}
-              {item.expires ? ` · expires ${formatShort(item.expires)}` : ""}
-              {item.expires && item.expires <= today ? " · expired" : item.expires && item.expires <= soon ? " · expires within 30 days" : ""}
-            </p>
-          ))}
-          <div className="mt-3 grid gap-2">
-            <Field label="Credential"><input className={inputClass} value={credential} onChange={(event) => setCredential(event.target.value)} /></Field>
-            <Button variant="soft" onClick={() => {
-              if (!credential.trim()) return;
-              update((draft) => draft.credentials.push({ id: uid(), name: credential.trim(), issued: today, expires: addDays(today, 365), updated_at: nowIso() }));
-              setCredential("");
-            }}>Add credential</Button>
-          </div>
-          <Link href="/documents" className="mt-3 inline-block text-sm font-medium text-[var(--brand)]">Open related documents</Link>
+          <h2 className="font-heading text-xl">Contacts</h2>
+          {data.career_contacts.map((item) => line(item.id, item.name, [item.organization, item.email, item.notes].filter(Boolean).join(" · "), () => setOpen({ kind: "contact", row: item })))}
+          <Button className="mt-3" variant="soft" onClick={() => setOpen({ kind: "contact" })}>+ Add contact</Button>
         </Card>
       </div>
-      <Card className="mt-4 grid gap-2 md:grid-cols-3">
-        <Field label="Organization"><input className={inputClass} value={organization} onChange={(event) => setOrganization(event.target.value)} /></Field>
-        <Field label="Role"><input className={inputClass} value={role} onChange={(event) => setRole(event.target.value)} /></Field>
-        <Button className="self-end" onClick={() => {
-          if (!organization.trim() || !role.trim()) return;
-          update((draft) => draft.applications.unshift({ id: uid(), organization: organization.trim(), role: role.trim(), status: "saved", applied_on: today, follow_up: addDays(today, 7), contact: "", notes: "", updated_at: nowIso() }));
-          setOrganization("");
-          setRole("");
-        }}>Add application</Button>
-      </Card>
-      <div className="mt-4 grid gap-3 md:grid-cols-5">
-        {STAGES.map((stage) => (
-          <Card key={stage}>
-            <h3 className="font-medium capitalize">{stage}</h3>
-            {data.applications.filter((item) => item.status === stage).map((item) => (
-              <div key={item.id} className="mt-2 rounded-2xl bg-[var(--page)] p-2 text-sm">
-                <p className="font-medium">{item.role}</p>
-                <p>{item.organization}</p>
-                {item.follow_up ? <p className="text-[var(--muted)]">Follow up {formatShort(item.follow_up)}</p> : null}
-                {item.follow_up && item.follow_up < today ? <p>Follow up?</p> : null}
-                {item.notes ? <p className="mt-1">{item.notes}</p> : null}
-                <select aria-label={`${item.role} status`} className="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2 py-1" value={item.status} onChange={(e) => update((draft) => {
-                  const row = draft.applications.find((app) => app.id === item.id);
-                  if (row) row.status = e.target.value as ApplicationStatus;
-                })}>
-                  {STAGES.map((value) => <option key={value}>{value}</option>)}
-                </select>
-                <button className="mt-2 text-[var(--brand)]" onClick={() => update((draft) => { draft.applications = draft.applications.filter((row) => row.id !== item.id); })}>Delete</button>
-              </div>
-            ))}
-          </Card>
-        ))}
-      </div>
-      <Card className="mt-4">
-        <h2 className="font-heading text-xl">Contacts</h2>
-        {data.career_contacts.map((item) => <p key={item.id} className="mt-2 text-sm">{item.name} · {item.organization}{item.email ? ` · ${item.email}` : ""}{item.notes ? ` · ${item.notes}` : ""}</p>)}
-        <div className="mt-3 grid gap-2 md:grid-cols-[1fr_auto]">
-          <Field label="Contact name"><input className={inputClass} value={contact} onChange={(event) => setContact(event.target.value)} /></Field>
-          <Button className="self-end" variant="soft" onClick={() => {
-            if (!contact.trim()) return;
-            update((draft) => draft.career_contacts.push({ id: uid(), name: contact.trim(), organization: "", email: "", notes: "", updated_at: nowIso() }));
-            setContact("");
-          }}>Add contact</Button>
-        </div>
-      </Card>
+      {open?.kind === "application" ? (
+        <FormSheet
+          title={open.row ? "Edit application" : "Add application"}
+          onClose={close}
+          start={open.row ? { role: open.row.role, organization: open.row.organization, status: open.row.status, follow_up: open.row.follow_up ?? "", contact: open.row.contact, notes: open.row.notes } : { follow_up: addDays(today, 7) }}
+          fields={[{ key: "organization", label: "Organization", required: true }, { key: "role", label: "Role", required: true }, { key: "status", label: "Where it stands", type: "select", options: STAGES }, { key: "follow_up", label: "Follow up on (optional)", type: "date" }, { key: "contact", label: "Contact (optional)" }, { key: "notes", label: "Notes (optional)", type: "textarea" }]}
+          onSave={(values) => update((draft) => save(draft.applications, open.row?.id, { organization: values.organization, role: values.role, status: values.status as ApplicationStatus, applied_on: open.row?.applied_on ?? today, follow_up: values.follow_up || null, contact: values.contact, notes: values.notes, updated_at: nowIso() }))}
+          onDelete={open.row ? () => update((draft) => { draft.applications = draft.applications.filter((row) => row.id !== open.row!.id); }) : undefined}
+          deleteLabel="Delete application"
+        />
+      ) : null}
+      {open?.kind === "goal" ? (
+        <FormSheet
+          title={open.row ? "Edit career goal" : "Add career goal"}
+          onClose={close}
+          start={open.row ? { title: open.row.title, notes: open.row.notes, date: open.row.target_date ?? "" } : {}}
+          fields={[{ key: "title", label: "Career goal", required: true }, { key: "date", label: "By when (optional)", type: "date" }, { key: "notes", label: "Notes (optional)", type: "textarea" }]}
+          onSave={(values) => update((draft) => save(draft.career_goals, open.row?.id, { title: values.title, notes: values.notes, target_date: values.date || null, updated_at: nowIso() }))}
+          onDelete={open.row ? () => update((draft) => { draft.career_goals = draft.career_goals.filter((row) => row.id !== open.row!.id); }) : undefined}
+          deleteLabel="Delete goal"
+        />
+      ) : null}
+      {open?.kind === "credential" ? (
+        <FormSheet
+          title={open.row ? "Edit certificate" : "Add certificate"}
+          onClose={close}
+          start={open.row ? { name: open.row.name, issued: open.row.issued ?? "", expires: open.row.expires ?? "" } : {}}
+          fields={[{ key: "name", label: "Name", required: true }, { key: "issued", label: "Date you got it (optional)", type: "date" }, { key: "expires", label: "Expires (optional)", type: "date" }]}
+          onSave={(values) => update((draft) => save(draft.credentials, open.row?.id, { name: values.name, issued: values.issued || null, expires: values.expires || null, updated_at: nowIso() }))}
+          onDelete={open.row ? () => update((draft) => { draft.credentials = draft.credentials.filter((row) => row.id !== open.row!.id); }) : undefined}
+          deleteLabel="Delete certificate"
+        />
+      ) : null}
+      {open?.kind === "contact" ? (
+        <FormSheet
+          title={open.row ? "Edit contact" : "Add contact"}
+          onClose={close}
+          start={open.row ? { name: open.row.name, organization: open.row.organization, email: open.row.email, notes: open.row.notes } : {}}
+          fields={[{ key: "name", label: "Contact name", required: true }, { key: "organization", label: "Where they work (optional)" }, { key: "email", label: "Email (optional)" }, { key: "notes", label: "Notes (optional)", type: "textarea" }]}
+          onSave={(values) => update((draft) => save(draft.career_contacts, open.row?.id, { name: values.name, organization: values.organization, email: values.email, notes: values.notes, updated_at: nowIso() }))}
+          onDelete={open.row ? () => update((draft) => { draft.career_contacts = draft.career_contacts.filter((row) => row.id !== open.row!.id); }) : undefined}
+          deleteLabel="Delete contact"
+        />
+      ) : null}
     </div>
   );
 }

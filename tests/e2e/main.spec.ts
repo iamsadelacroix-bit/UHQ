@@ -12,7 +12,7 @@ test("demo mode covers the main hubs and a create flow", async ({ page }) => {
   await page.getByRole("button", { name: "Add task" }).first().click();
   await page.getByLabel("Title").fill("Playwright task");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Playwright task")).toBeVisible();
+  await expect(page.getByText("Playwright task").first()).toBeVisible();
 
   await page.goto("/money");
   await expect(page.getByRole("heading", { name: "Money" })).toBeVisible();
@@ -23,7 +23,7 @@ test("demo mode covers the main hubs and a create flow", async ({ page }) => {
   await expect(page.getByText("Saved.")).toBeVisible();
 
   await page.goto("/settings");
-  await page.getByRole("button", { name: /Switch to Velvet Midnight/ }).click();
+  await page.getByLabel("Look").selectOption({ label: "Velvet Midnight" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
 
   await page.goto("/inbox");

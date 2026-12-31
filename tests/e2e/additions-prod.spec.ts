@@ -42,7 +42,7 @@ async function signOut(page: Page) {
   await page.waitForURL(/\/sign-in/, { timeout: 20000 });
 }
 
-test("forgot password email flow, errors, and admin code fallback", async ({ page, request }) => {
+test("forgot password email flow, errors,", async ({ page, request }) => {
   const stamp = Date.now();
   const email = `reset-${stamp}@example.com`;
   const firstPassword = "member-pass-123";
@@ -50,10 +50,7 @@ test("forgot password email flow, errors, and admin code fallback", async ({ pag
 
   const adminLogin = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
   expect(adminLogin.ok()).toBeTruthy();
-  const inviteResponse = await request.post("/api/family", { data: { action: "invite", label: "Reset" } });
-  expect(inviteResponse.ok()).toBeTruthy();
-  const invite = (await inviteResponse.json()).code as string;
-  const joined = await request.post("/api/auth/signup", { data: { email, password: firstPassword, code: invite, agree: true } });
+  const joined = await request.post("/api/auth/signup", { data: { email, password: firstPassword, agree: true } });
   expect(joined.ok()).toBeTruthy();
   await confirmEmail(request, email);
   const adminAgain = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
@@ -109,21 +106,6 @@ test("forgot password email flow, errors, and admin code fallback", async ({ pag
 
   await page.goto("/auth/callback?code=not-a-real-code&next=/update-password");
   await expect(page.getByText("This reset link is missing, expired, or was opened in a different browser.")).toBeVisible();
-
-  const members = await request.get("/api/family");
-  const listed = await members.json();
-  const member = listed.members.find((item: { email: string }) => item.email === email);
-  const resetResponse = await request.post("/api/family", { data: { action: "reset", user_id: member.user_id } });
-  const resetCode = (await resetResponse.json()).code as string;
-  await page.goto("/reset");
-  await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible();
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Reset code").fill(resetCode);
-  await page.getByLabel("New password").fill(firstPassword);
-  await page.getByRole("button", { name: "Save password" }).click();
-  await page.waitForURL(/\/sign-in/, { timeout: 20000 });
-  await signIn(page, email, firstPassword);
-  await page.waitForURL(/\/today/, { timeout: 20000 });
 });
 
 test("export and restore stay on the signed-in account", async ({ page, request, browser }) => {
@@ -201,9 +183,7 @@ test("export and restore stay on the signed-in account", async ({ page, request,
 
   const adminLogin = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
   expect(adminLogin.ok()).toBeTruthy();
-  const inviteResponse = await request.post("/api/family", { data: { action: "invite", label: "Backup" } });
-  const invite = (await inviteResponse.json()).code as string;
-  const joined = await request.post("/api/auth/signup", { data: { email: memberEmail, password: memberPassword, code: invite, agree: true } });
+  const joined = await request.post("/api/auth/signup", { data: { email: memberEmail, password: memberPassword, agree: true } });
   expect(joined.ok()).toBeTruthy();
   await confirmEmail(request, memberEmail);
   const adminBack = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
@@ -259,21 +239,13 @@ test("consent, public legal pages, and account deletion", async ({ page, request
   const stamp = Date.now();
   const email = `delete-${stamp}@example.com`;
   const password = "member-pass-123";
-  const adminLogin = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
-  expect(adminLogin.ok()).toBeTruthy();
-  const refused = await request.post("/api/auth/signup", { data: { email, password, code: "nope", agree: true } });
-  expect(refused.status()).toBe(403);
-  const inviteResponse = await request.post("/api/family", { data: { action: "invite", label: "Delete" } });
-  const invite = (await inviteResponse.json()).code as string;
-  const joined = await request.post("/api/auth/signup", { data: { email, password, code: invite, agree: true } });
+  const anonymousDelete = await request.delete("/api/account");
+  expect(anonymousDelete.status()).toBe(401);
+  const refused = await request.post("/api/auth/signup", { data: { email, password } });
+  expect(refused.status()).toBe(400);
+  const joined = await request.post("/api/auth/signup", { data: { email, password, agree: true } });
   expect(joined.ok()).toBeTruthy();
   await confirmEmail(request, email);
-  const adminDeleteLogin = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
-  expect(adminDeleteLogin.ok()).toBeTruthy();
-
-  const ownerDelete = await request.delete("/api/account");
-  expect(ownerDelete.status()).toBe(409);
-
   await signIn(page, email, password);
   await finishSetup(page, "Delete");
   await page.goto("/settings");
@@ -285,4 +257,7 @@ test("consent, public legal pages, and account deletion", async ({ page, request
   await page.waitForURL(/\/sign-in/, { timeout: 20000 });
   await signIn(page, email, password);
   await expect(page.getByText("Sign-in didn't finish. Try again.")).toBeVisible();
+
+  const ownerStill = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
+  expect(ownerStill.ok()).toBeTruthy();
 });

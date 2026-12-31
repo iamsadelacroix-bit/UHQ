@@ -38,7 +38,7 @@ test("demo settings can download and restore a backup", async ({ page }) => {
     mimeType: "application/json",
     buffer: Buffer.from("{not json"),
   });
-  await expect(page.getByText("That file is not valid JSON.")).toBeVisible();
+  await expect(page.getByText("That file is not a Life HQ backup.")).toBeVisible();
 });
 
 test("demo forgot password explains that demo has no password", async ({ page }) => {

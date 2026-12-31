@@ -12,7 +12,7 @@ import { PaydaySetup } from "@/components/payday-setup";
 import { useLife } from "@/lib/store";
 import type { Account, Bill, Debt, SavingsGoal, Subscription } from "@/lib/types";
 import { FormSheet, type SheetField } from "../form-sheet";
-import { Button, Card, Empty, Field, ListRow, PageTitle, Progress, Tabs, inputClass } from "../ui";
+import { Button, Card, Empty, Field, ListRow, PageTitle, Progress, SegNav, Tabs, inputClass } from "../ui";
 
 const LINKS = [
   { id: "/money", label: "Overview" },
@@ -25,17 +25,11 @@ const LINKS = [
 ];
 
 export function MoneyNav({ current }: { current: string }) {
-  return (
-    <div className="seg-tabs mb-4">
-      {LINKS.map((item) => (
-        <Link key={item.id} href={item.id} className={`seg-tab ${current === item.id ? "active" : ""}`}>{item.label}</Link>
-      ))}
-    </div>
-  );
+  return <SegNav items={LINKS} current={current} />;
 }
 
 export function MoneyOverviewScreen() {
-  const { data, update } = useLife();
+  const { data } = useLife();
   const { today } = useToday();
   const hide = data.settings.hide_amounts;
   const spend = safeToSpend(data, today);
@@ -557,7 +551,8 @@ export function TransactionsScreen() {
     setPreview(null);
   }
 
-  const rows = data.transactions.filter((tx) => `${tx.description} ${tx.category}`.toLowerCase().includes(filter.toLowerCase()));
+  const [shown, setShown] = useState(30);
+  const rows = data.transactions.filter((tx) => `${tx.description} ${tx.category}`.toLowerCase().includes(filter.toLowerCase())).sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <div>
@@ -584,7 +579,7 @@ export function TransactionsScreen() {
       {data.transactions.length && !rows.length ? <p className="mb-3 text-sm">Nothing matches “{filter}”.</p> : null}
       {!data.transactions.length ? <Empty title="Transactions will gather here ✨ Import a statement when you have one." action={<Button onClick={() => document.querySelector<HTMLInputElement>('input[type="file"]')?.click()}>+ Add now</Button>} /> : null}
       <div className="grid gap-2">
-        {rows.map((tx) => (
+        {rows.slice(0, shown).map((tx) => (
           <Card key={tx.id} className="flex items-center justify-between gap-2">
             <div>
               <p className="text-sm font-medium">{tx.description}</p>
@@ -602,6 +597,7 @@ export function TransactionsScreen() {
           </Card>
         ))}
       </div>
+      {rows.length > shown ? <Button className="mt-3 w-full" variant="soft" onClick={() => setShown(shown + 60)}>Show older</Button> : null}
       <Card className="mt-4">
         <h2 className="font-heading text-xl">Bring in a bank file</h2>
         <p className="mb-3 mt-1 text-sm text-[var(--muted)]">Download your statement from your bank as a CSV file, then choose it here. Anything already in Life HQ is skipped.</p>

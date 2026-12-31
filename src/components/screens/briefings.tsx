@@ -8,6 +8,7 @@ import { generateBriefing } from "@/lib/briefings";
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
 import type { BriefingType } from "@/lib/types";
+import { ConfirmButton } from "../form-sheet";
 import { Button, Card, Empty, PageTitle } from "../ui";
 
 export function BriefingsScreen() {
@@ -37,13 +38,13 @@ export function BriefingsScreen() {
 
   return (
     <div>
-      <PageTitle title="Briefings" subtitle="Ready inside the app even if notifications are off. Times are approximate on the free hosting plan." />
+      <PageTitle title="Briefings" subtitle="A short read on your day. Tap one to write it fresh." />
       <div className="mb-4 flex gap-2 overflow-x-auto">
-        <Button onClick={() => ensure("morning")}>Morning</Button>
-        <Button variant="soft" onClick={() => ensure("afternoon")}>2 PM</Button>
-        <Button variant="ghost" onClick={() => ensure("sunday")}>Sunday roundup</Button>
+        <Button className="shrink-0" onClick={() => ensure("morning")}>Morning</Button>
+        <Button className="shrink-0" variant="soft" onClick={() => ensure("afternoon")}>2 PM</Button>
+        <Button className="shrink-0" variant="ghost" onClick={() => ensure("sunday")}>Sunday roundup</Button>
       </div>
-      {!data.briefings.length ? <Empty title="Your briefing is ready whenever you are ✨ Open today’s note and start the day gently." action={<Button onClick={() => ensure("morning")}>+ Add now</Button>} /> : null}
+      {!data.briefings.length && !notes.length ? <Empty title="Your briefing is ready whenever you are ✨ Open today’s note and start the day gently." action={<Button onClick={() => ensure("morning")}>+ Add now</Button>} /> : null}
       <div className="grid gap-3">
         {data.briefings.map((item) => (
           <div key={item.id} id={`briefing-${item.id}`} className={focus === item.id ? "is-target" : ""}>
@@ -57,7 +58,7 @@ export function BriefingsScreen() {
                 <li key={line} className="rounded-2xl bg-[var(--page)] px-3 py-2 text-sm">{line}</li>
               ))}
             </ul>
-            <Button className="mt-3" variant="ghost" onClick={() => update((draft) => { draft.briefings = draft.briefings.filter((row) => row.id !== item.id); })}>Delete</Button>
+            <div className="mt-3"><ConfirmButton label="Delete" onConfirm={() => update((draft) => { draft.briefings = draft.briefings.filter((row) => row.id !== item.id); })} /></div>
           </Card>
           </div>
         ))}

@@ -459,7 +459,7 @@ export function MoreScreen() {
       <h1 className="font-heading mb-4 text-3xl">Hubs</h1>
       <Card className="mb-4 grid gap-3">
         <h2 className="font-heading text-xl">Pin to the bottom bar</h2>
-        <p className="text-sm text-[var(--muted)]">Keep the four places you open most. Today and More stay put. Tap a pinned place again to take it off.</p>
+        <p className="text-sm text-[var(--muted)]">Choose the places you open most. Today and Hubs always stay. Tap a pinned place again to take it off.</p>
         <div className="flex flex-wrap gap-2">
           {[...links, ...custom.map((hub) => hub.id)].map((id) => (
             <button key={id} className={`tap press rounded-full px-3 py-2 text-sm ${data.settings.prefs.tabs.includes(id) ? "chip-on" : "border border-[var(--line)]"}`} onClick={() => pin(id)}>

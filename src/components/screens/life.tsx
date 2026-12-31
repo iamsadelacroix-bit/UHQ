@@ -14,6 +14,7 @@ import { defaultDesign, starterThemes } from "@/lib/prefs";
 import { draftFrom, progressOf, resetSlots, saveRoutine, toggleStep, type RoutineDraft } from "@/lib/routines";
 import { useLife } from "@/lib/store";
 import type { Appointment, BeautyItem, DesignSettings } from "@/lib/types";
+import { ConfirmButton, FormSheet } from "../form-sheet";
 import { HubPage } from "../hub-page";
 import { RoutineCard, RoutineEditor } from "../routines";
 import { Button, Card, Celebrate, Empty, Field, Modal, Pill, inputClass } from "../ui";
@@ -26,7 +27,7 @@ export function AppointmentsScreen() {
   const [editing, setEditing] = useState<Appointment | null | "new">(null);
   const [focusClosed, setFocusClosed] = useState(false);
   const upcoming = data.appointments.filter((item) => item.date >= today).sort((a, b) => `${a.date}${a.start ?? ""}`.localeCompare(`${b.date}${b.start ?? ""}`));
-  const past = data.appointments.filter((item) => item.date < today);
+  const past = data.appointments.filter((item) => item.date < today).sort((a, b) => b.date.localeCompare(a.date));
   const [filter, setFilter] = useState("All");
   const kinds = ["All", ...Array.from(new Set(upcoming.map((item) => item.kind)))];
   const shown = filter === "All" ? upcoming : upcoming.filter((item) => item.kind === filter);
@@ -50,13 +51,13 @@ export function AppointmentsScreen() {
         pageId="appointments"
         title="Appointments"
         heading="Appointments"
-        subtitle={`${upcoming.length} upcoming`}
+        subtitle={upcoming.length ? `${upcoming.length} coming up` : undefined}
         action={<button className="icon-btn primary" aria-label="Add" onClick={() => setEditing("new")}>+</button>}
         sections={[
           { id: "upcoming", title: "Upcoming", span: "full", node: (
             <div className="grid gap-3">
               {next ? (
-                <section className="appt-hero">
+                <button type="button" className="appt-hero w-full text-left" aria-label={`Open ${next.title}`} onClick={() => { setFocusClosed(false); setEditing(next); }}>
                   <div className="flex justify-between text-xs font-bold"><span className="hero-pill">{waitLabel}</span><span>{next.kind}</span></div>
                   <h2 className="font-heading">{next.title}</h2>
                   <p className="mt-1 text-sm font-semibold">{[next.place, next.address].filter(Boolean).join(" · ") || "Place not set"}</p>
@@ -64,16 +65,15 @@ export function AppointmentsScreen() {
                     <span>{next.notes || (next.date === today ? "Today" : formatShort(next.date))}</span>
                     <span className="num">{next.start ? formatTime(next.start) : "Time not set"}{next.end ? ` – ${formatTime(next.end)}` : ""}</span>
                   </div>
-                </section>
+                </button>
               ) : null}
-              <div className="filter-row">
+              {kinds.length > 2 ? <div className="filter-row">
                 {kinds.map((kind) => <button key={kind} className={`soft-chip ${filter === kind ? "on" : ""}`} onClick={() => setFilter(kind)}>{kind === "All" ? `All (${upcoming.length})` : kind}</button>)}
-              </div>
-              <p className="screen-kicker">Next two weeks</p>
+              </div> : null}
               {shown.length ? shown.map((item) => <AppointmentCard key={item.id} item={item} highlighted={focus === item.id} onEdit={() => { setFocusClosed(false); setEditing(item); }} />) : <Empty icon={CalendarDays} title="Your calendar has room for the next good plan ✨ Add an appointment when you are ready." action={<Button onClick={() => setEditing("new")}>+ Add now</Button>} />}
             </div>
           ) },
-          { id: "past", title: "Earlier", span: "full", node: <Card>{past.length ? <div className="grid gap-2">{past.map((item) => <p key={item.id} className="text-sm text-[var(--muted)]">{formatShort(item.date)} · {item.title}</p>)}</div> : <p className="text-sm text-[var(--muted)]">Nothing earlier.</p>}</Card> },
+          ...(past.length ? [{ id: "past", title: "Earlier", span: "full" as const, node: <Card>{past.slice(0, 20).map((item) => <button key={item.id} type="button" className="money-line" onClick={() => { setFocusClosed(false); setEditing(item); }}><b className="block">{item.title}</b><span className="text-sm text-[var(--muted)]">{formatShort(item.date)}</span></button>)}</Card> }] : []),
         ]}
       />
       {openAppointment ? <AppointmentEditor item={openAppointment === "new" ? null : openAppointment} onClose={() => { setEditing(null); setFocusClosed(true); }} /> : null}
@@ -91,19 +91,20 @@ function AppointmentCard({ item, onEdit, highlighted = false }: { item: Appointm
         <span>{month}</span>
         <b>{day}</b>
       </div>
-      <button type="button" className="min-w-0 text-left" onClick={onEdit}>
+      <div className="min-w-0"><button type="button" className="w-full min-w-0 text-left" aria-label={`Open ${item.title}`} onClick={onEdit}>
         <h2 className="text-[15px] font-bold leading-tight">{item.title}</h2>
         <p className="text-xs text-[var(--ink-muted)]">{formatTime(item.start)} · {[item.provider, item.place].filter(Boolean).join(" · ") || "No place yet"}</p>
         <div className="mt-1 flex flex-wrap gap-1">
           <Pill>{item.kind}</Pill>
           {item.notes ? <Pill tone="soft">{item.notes}</Pill> : null}
         </div>
+      </button>
         {item.address ? (
-          <a className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[var(--brand)]" href={mapsUrl(item.address)} onClick={(event) => event.stopPropagation()}>
-            <MapPin size={12} /> {item.address}
+          <a className="tap inline-flex items-center gap-1 text-sm font-medium text-[var(--brand)]" href={mapsUrl(item.address)}>
+            <MapPin size={16} /> {item.address}
           </a>
         ) : null}
-      </button>
+      </div>
       <button type="button" className="appt-more" aria-label={`Edit ${item.title}`} onClick={onEdit}>›</button>
     </article>
   );
@@ -116,7 +117,9 @@ function AppointmentEditor({ item, onClose }: { item: Appointment | null; onClos
     id: uid(), title: "", kind: data.settings.prefs.appointmentTypes[0] ?? "Personal", date: today, start: "10:00", end: "11:00",
     provider: "", place: "", address: "", phone: "", notes: "", reminder_min: 30, updated_at: nowIso(),
   });
+  const [problem, setProblem] = useState("");
   function set<K extends keyof Appointment>(key: K, value: Appointment[K]) {
+    setProblem("");
     setForm((current) => ({ ...current, [key]: value }));
   }
   return (
@@ -125,7 +128,7 @@ function AppointmentEditor({ item, onClose }: { item: Appointment | null; onClos
         <Field label="Title"><input className={inputClass} value={form.title} onChange={(e) => set("title", e.target.value)} /></Field>
         <Field label="Type">
           <select className={inputClass} value={form.kind} onChange={(e) => set("kind", e.target.value)}>
-            {data.settings.prefs.appointmentTypes.map((kind) => <option key={kind}>{kind}</option>)}
+            {Array.from(new Set([form.kind, ...data.settings.prefs.appointmentTypes])).map((kind) => <option key={kind}>{kind}</option>)}
           </select>
         </Field>
         <Field label="Date"><input className={inputClass} type="date" value={form.date} onChange={(e) => set("date", e.target.value)} /></Field>
@@ -133,26 +136,28 @@ function AppointmentEditor({ item, onClose }: { item: Appointment | null; onClos
           <Field label="Start"><input className={inputClass} type="time" value={form.start ?? ""} onChange={(e) => set("start", e.target.value)} /></Field>
           <Field label="End"><input className={inputClass} type="time" value={form.end ?? ""} onChange={(e) => set("end", e.target.value)} /></Field>
         </div>
-        <Field label="Provider"><input className={inputClass} value={form.provider} onChange={(e) => set("provider", e.target.value)} /></Field>
-        <Field label="Place"><input className={inputClass} value={form.place} onChange={(e) => set("place", e.target.value)} /></Field>
-        <Field label="Address"><input className={inputClass} value={form.address} onChange={(e) => set("address", e.target.value)} /></Field>
-        <Field label="Phone"><input className={inputClass} value={form.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
-        <Field label="Reminder minutes"><input className={inputClass} type="number" value={form.reminder_min ?? 0} onChange={(e) => set("reminder_min", Number(e.target.value))} /></Field>
-        <Field label="Notes"><textarea className={inputClass} value={form.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
+        <Field label="Who with (optional)"><input className={inputClass} value={form.provider} onChange={(e) => set("provider", e.target.value)} /></Field>
+        <Field label="Place (optional)"><input className={inputClass} value={form.place} onChange={(e) => set("place", e.target.value)} /></Field>
+        <Field label="Address (optional)"><input className={inputClass} value={form.address} onChange={(e) => set("address", e.target.value)} /></Field>
+        <Field label="Phone (optional)"><input className={inputClass} value={form.phone} onChange={(e) => set("phone", e.target.value)} /></Field>
+        <Field label="Notes (optional)"><textarea className={inputClass} value={form.notes} onChange={(e) => set("notes", e.target.value)} /></Field>
+        {problem ? <p className="text-sm font-semibold text-[var(--danger)]" role="alert">{problem}</p> : null}
         <Button onClick={() => {
-          if (!form.title.trim()) return;
+          if (!form.title.trim()) return setProblem("Add a title first.");
+          if (!form.date) return setProblem("Pick a date first.");
+          if (form.start && form.end && form.end <= form.start) return setProblem("The end time needs to be after the start.");
           update((draft) => {
-            const next = { ...form, title: form.title.trim(), updated_at: nowIso() };
+            const next = { ...form, start: form.start || null, end: form.end || null, title: form.title.trim(), updated_at: nowIso() };
             const index = draft.appointments.findIndex((row) => row.id === next.id);
             if (index >= 0) draft.appointments[index] = next;
             else draft.appointments.unshift(next);
           });
           onClose();
         }}>Save</Button>
-        {item ? <Button variant="ghost" onClick={() => {
+        {item ? <ConfirmButton label="Delete appointment" onConfirm={() => {
           update((draft) => { draft.appointments = draft.appointments.filter((row) => row.id !== item.id); });
           onClose();
-        }}>Delete</Button> : null}
+        }} /> : null}
       </div>
     </Modal>
   );
@@ -291,7 +296,7 @@ function HomeDue({ dueIds, onToggle }: { dueIds: string[]; onToggle: (routineId:
 
 export function BeautyScreen() {
   const { data, update } = useLife();
-  const [beautyName, setBeautyName] = useState("");
+  const [beauty, setBeauty] = useState<BeautyItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState("All");
   const { today } = useToday();
@@ -319,7 +324,7 @@ export function BeautyScreen() {
       title="Maintenance & glow"
       heading="Beauty"
       subtitle="Next dates update when you mark something done."
-      action={<button className="icon-btn primary" aria-label="Add beauty item" onClick={() => setAdding((value) => !value)}>+</button>}
+      action={<button className="icon-btn primary" aria-label="Add beauty item" onClick={() => setAdding(true)}>+</button>}
       sections={[
         { id: "due", title: "Due soon", span: "full", node: (
           <div className="grid gap-3">
@@ -329,18 +334,21 @@ export function BeautyScreen() {
                 <p className="text-xs">{due.slice(0, 2).map((row) => row.item.name).join(" · ") || "Mark something done to refresh the next date."}</p>
               </div>
             </div>
-            {adding ? (
-              <div className="flex gap-2">
-                <input className={inputClass} aria-label="Beauty item name" placeholder="Add brows, nails, or anything else" value={beautyName} onChange={(event) => setBeautyName(event.target.value)} />
-                <Button onClick={() => {
-                  if (!beautyName.trim()) return;
-                  update((draft) => {
-                    draft.beauty_items.unshift({ id: uid(), name: beautyName.trim(), last_done: today, interval_count: 4, interval_unit: "weeks", cost: null, provider: "", notes: "", updated_at: nowIso() });
-                  });
-                  setBeautyName("");
-                  setAdding(false);
-                }}>Add</Button>
-              </div>
+            {adding || beauty ? (
+              <FormSheet
+                title={beauty ? "Edit beauty item" : "Add beauty item"}
+                onClose={() => { setAdding(false); setBeauty(null); }}
+                start={beauty ? { name: beauty.name, count: String(beauty.interval_count), unit: beauty.interval_unit, last: beauty.last_done ?? "", provider: beauty.provider, notes: beauty.notes } : { count: "4", unit: "weeks", last: today }}
+                fields={[{ key: "name", label: "Name", required: true }, { key: "count", label: "Every", type: "number", min: 1, max: 365, required: true }, { key: "unit", label: "Days, weeks or months", type: "select", options: [{ id: "days", label: "days" }, { id: "weeks", label: "weeks" }, { id: "months", label: "months" }] }, { key: "last", label: "Last done", type: "date" }, { key: "provider", label: "Who does it (optional)" }, { key: "notes", label: "Notes (optional)", type: "textarea" }]}
+                onSave={(values) => update((draft) => {
+                  const next = { name: values.name, interval_count: Math.round(Number(values.count)), interval_unit: values.unit as BeautyItem["interval_unit"], last_done: values.last || null, provider: values.provider, notes: values.notes, updated_at: nowIso() };
+                  const row = draft.beauty_items.find((entry) => entry.id === beauty?.id);
+                  if (row) Object.assign(row, next);
+                  else draft.beauty_items.unshift({ id: uid(), cost: null, ...next });
+                })}
+                onDelete={beauty ? () => update((draft) => { draft.beauty_items = draft.beauty_items.filter((row) => row.id !== beauty.id); }) : undefined}
+                deleteLabel="Delete item"
+              />
             ) : null}
             <div className="filter-row">
               {filters.map((item) => <button key={item} className={`soft-chip ${filter === item ? "on" : ""}`} onClick={() => setFilter(item)}>{item === "All" ? `All (${data.beauty_items.length})` : item}</button>)}
@@ -363,12 +371,12 @@ export function BeautyScreen() {
                 return (
                   <article key={item.id} id={`beauty-${item.id}`} className={`ritual-row ${focus === item.id ? "is-target" : ""}`}>
                     <div className="ritual-ring" style={{ ["--pct" as string]: `${pct}%`, ["--ring" as string]: ring }}><span>{pct}%</span></div>
-                    <div>
+                    <button type="button" className="min-w-0 text-left" aria-label={`Edit ${item.name}`} onClick={() => setBeauty(item)}>
                       <h2 className="text-[15px] font-bold leading-tight">{item.name}</h2>
                       <p className="text-xs text-[var(--ink-muted)]">Every {item.interval_count} {item.interval_unit} · {days == null ? "No date" : days <= 0 ? "Due" : `${days} day${days === 1 ? "" : "s"} left`}</p>
                       <p className="text-xs text-[var(--ink-muted)]">{beautyOccurrences(item, today, horizon).slice(0, 2).map(formatShort).join(" · ") || "—"}</p>
-                    </div>
-                    <button type="button" className="done-pill" onClick={() => markDone(item)}>Done</button>
+                    </button>
+                    <button type="button" className="done-pill" aria-label={`Mark ${item.name} done`} onClick={() => markDone(item)}>Done</button>
                   </article>
                 );
               })}
@@ -393,7 +401,7 @@ export function VisionScreen() {
   const board = data.vision_boards.find((item) => item.year === year) ?? data.vision_boards[0];
   const items = data.vision_items.filter((item) => item.board_id === board?.id);
   const images = items.filter((item) => item.kind === "image" && item.image_url);
-  const [statement, setStatement] = useState("");
+  const [statement, setStatement] = useState<{ id?: string; body: string } | null>(null);
   const [pictureError, setPictureError] = useState("");
 
   function ensureBoard() {
@@ -431,12 +439,11 @@ export function VisionScreen() {
             {pictureError ? <p className="text-sm" role="alert">{pictureError}</p> : null}
             {images.length ? (
               <div className="vision-grid">
-                {images.map((item, index) => (
+                {images.map((item) => (
                   <figure key={item.id} className="vision-tile">
                     <img src={item.image_url} alt={item.body || "Vision board picture"} />
-                    <button className="text-sm text-[var(--brand)]" onClick={() => update((draft) => { draft.vision_items = draft.vision_items.filter((row) => row.id !== item.id); })}>Remove</button>
+                    <ConfirmButton label="Remove" name="Remove picture" question="Yes, remove" onConfirm={() => update((draft) => { draft.vision_items = draft.vision_items.filter((row) => row.id !== item.id); })} />
                     <figcaption>
-                      <p className="vk">{["Home", "Money", "Wellness", "Adventure"][index] ?? "Vision"}</p>
                       <p className="vt">{item.body}</p>
                     </figcaption>
                   </figure>
@@ -451,14 +458,26 @@ export function VisionScreen() {
           span: "full",
           node: (
             <Card className="grid gap-2">
-              {items.filter((item) => item.kind === "statement").map((item) => <p key={item.id} className="rounded-2xl bg-[var(--primary-50)] px-3 py-2 text-sm">{item.body}</p>)}
-              <Field label="New statement"><input className={inputClass} value={statement} onChange={(e) => setStatement(e.target.value)} /></Field>
-              <Button onClick={() => {
-                if (!statement.trim()) return;
-                const boardId = ensureBoard();
-                update((draft) => { draft.vision_items.unshift({ id: uid(), board_id: boardId, kind: "statement", body: statement.trim(), image_url: "", goal_id: null, milestone_id: null, updated_at: nowIso() }); });
-                setStatement("");
-              }}>Add statement</Button>
+              {items.filter((item) => item.kind === "statement").map((item) => <button key={item.id} type="button" className="tap rounded-2xl bg-[var(--primary-50)] px-3 py-2 text-left" aria-label={`Edit ${item.body}`} onClick={() => setStatement({ id: item.id, body: item.body })}>{item.body}</button>)}
+              <Button variant="soft" onClick={() => setStatement({ body: "" })}>+ Add statement</Button>
+              {statement ? (
+                <FormSheet
+                  title={statement.id ? "Edit statement" : "New statement"}
+                  onClose={() => setStatement(null)}
+                  start={{ body: statement.body }}
+                  fields={[{ key: "body", label: "Statement", type: "textarea", required: true }]}
+                  onSave={(values) => {
+                    const boardId = ensureBoard();
+                    update((draft) => {
+                      const row = draft.vision_items.find((item) => item.id === statement.id);
+                      if (row) Object.assign(row, { body: values.body, updated_at: nowIso() });
+                      else draft.vision_items.unshift({ id: uid(), board_id: boardId, kind: "statement", body: values.body, image_url: "", goal_id: null, milestone_id: null, updated_at: nowIso() });
+                    });
+                  }}
+                  onDelete={statement.id ? () => update((draft) => { draft.vision_items = draft.vision_items.filter((item) => item.id !== statement.id); }) : undefined}
+                  deleteLabel="Delete statement"
+                />
+              ) : null}
             </Card>
           ),
         },
@@ -525,8 +544,7 @@ export function MiscScreen() {
               {open.map((item, index) => (
                 <article key={item.id} className={`note-card ${index % 3 === 1 ? "wish" : index % 3 === 2 ? "quote" : ""}`}>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <span className="mini-badge">{["Idea", "Wishlist", "Later"][index % 3]}</span>
-                    <span className="text-xs font-semibold text-[var(--ink-muted)]">{item.created_at.slice(0, 10) === today ? "Today" : formatShort(item.created_at.slice(0, 10))}</span>
+                                        <span className="text-xs font-semibold text-[var(--ink-muted)]">{item.created_at.slice(0, 10) === today ? "Today" : formatShort(item.created_at.slice(0, 10))}</span>
                   </div>
                   <p className="text-sm font-semibold">{item.body}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -549,7 +567,7 @@ export function MiscScreen() {
             </div>
           ) : <Empty icon={Sparkles} title="Your mind is clear ✨ Drop a thought above whenever one arrives." />,
         },
-        { id: "done", title: "Done", span: "full", node: done.length ? <Card className="grid gap-2">{done.map((item) => <p key={item.id} className="text-sm text-[var(--muted)]">{item.body}</p>)}</Card> : <Empty icon={Sparkles} title="Sorted thoughts will rest here after you review them." /> },
+        { id: "done", title: "Done", span: "full", node: done.length ? <Card className="grid gap-2">{done.map((item) => <div key={item.id} className="flex items-center justify-between gap-2"><span className="text-sm text-[var(--muted)]">{item.body}</span><Button variant="ghost" aria-label={`Bring back ${item.body}`} onClick={() => update((draft) => { const row = draft.brain_dump.find((entry) => entry.id === item.id); if (row) row.done = false; })}>Bring back</Button></div>)}</Card> : <Empty icon={Sparkles} title="Sorted thoughts will rest here after you review them." /> },
       ]}
     />
   );
@@ -588,7 +606,8 @@ export function CoachScreen() {
       setMessage("");
       return;
     }
-    const response = await apiSend("/api/coach", "POST", { message: userText });
+    const response = await apiSend("/api/coach", "POST", { message: userText }).catch(() => null);
+    if (!response) return setReply("No connection. Try again when you are online.");
     const payload = await response.json().catch(() => ({}));
     const answer = payload.reply ?? payload.error ?? "The coach could not answer.";
     if (payload.reply) remember(userText, answer);
@@ -620,7 +639,7 @@ export function CoachScreen() {
       pageId="coach"
       title="Private companion"
       heading="Life Coach"
-      subtitle="AI coach. A calm second look. Nothing changes unless you confirm."
+      subtitle="An AI coach that looks things over with you. It never changes anything."
       sections={[
         { id: "headsup", title: "Heads up", span: "full", node: <section className="coach-pattern"><div className="mb-1 flex justify-between text-xs font-bold"><span>Heads up</span><span>Pattern, not cause</span></div>{flags.length ? flags.slice(0, 2).map((flag) => <p key={flag.id} className="text-sm">{flag.message}</p>) : <p className="text-sm">The next few days look gentle.</p>}</section> },
         {

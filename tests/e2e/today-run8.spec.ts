@@ -44,15 +44,13 @@ for (const viewport of [
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(page.locator(".log-btn.water .log-val")).toHaveText(before);
 
-    const next = page.locator("a.next-hero, a.mn-hero, a.sc-hero, a.desk-hero").first();
-    const nextName = (await next.getAttribute("aria-label")) ?? "";
-    await next.click();
-    if (nextName.includes("appointment") || page.url().includes("/appointments")) {
-      await expect(page).toHaveURL(/\/appointments/);
-    } else {
-      await expect(page).toHaveURL(/\/planner/);
-    }
+    await page.getByRole("button", { name: "See your whole day" }).click();
+    const day = page.getByRole("dialog", { name: "Your whole day" });
+    await expect(day.getByText("Evening walk")).toBeVisible();
     await page.screenshot({ path: `${ARTIFACTS}/today_whats_next_${viewport.name.toLowerCase()}_final.png` });
+    await day.getByRole("button", { name: "Back to dashboard" }).click();
+    await expect(day).toHaveCount(0);
+    await expect(page).toHaveURL(/\/today/);
 
     if (viewport.width < 900) {
       await page.goto("/today");

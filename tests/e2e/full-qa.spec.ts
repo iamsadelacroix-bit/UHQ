@@ -84,6 +84,8 @@ test("today, planner, wellness, money, and hubs stay interactive", async ({ page
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".today-log-row").filter({ hasText: "Salmon and rice" })).toBeVisible();
   await page.getByRole("button", { name: "Log a spend" }).click();
+  await page.getByRole("dialog").getByLabel("Amount").fill("6.50");
+  await page.getByRole("dialog").getByLabel("What it was").fill("Tea");
   await page.getByRole("button", { name: "Save spend" }).click();
   await expect(page.getByText(/Logged/)).toBeVisible();
   await page.getByLabel("Check off Evening walk").click();
@@ -125,11 +127,12 @@ test("modules can add, edit, and keep records after reload", async ({ page }) =>
   await enterDemo(page);
 
   await page.goto("/tasks");
-  await page.getByLabel("New task").fill("QA task");
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill("QA task");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("QA task")).toBeVisible();
   await page.getByRole("button", { name: "Edit QA task" }).click();
-  await page.getByLabel("Edit task").fill("QA task edited");
+  await page.getByLabel("Title").fill("QA task edited");
   await page.getByRole("button", { name: "Save" }).click();
   await page.reload();
   await expect(page.getByText("QA task edited")).toBeVisible();
@@ -146,9 +149,10 @@ test("modules can add, edit, and keep records after reload", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "QA appointment" }).first()).toBeVisible();
 
   await page.goto("/career");
-  await page.getByLabel("Organization").fill("QA Org");
-  await page.getByLabel("Role").fill("Analyst");
   await page.getByRole("button", { name: "Add application" }).click();
+  await page.getByLabel("Organization").fill("QA Org");
+  await page.getByRole("textbox", { name: "Role" }).fill("Analyst");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("QA Org")).toBeVisible();
 
   await page.goto("/insights");
@@ -221,8 +225,9 @@ test("demo data survives a closed page and a second browser context", async ({ b
   const page = await first.newPage();
   await enterDemo(page);
   await page.goto("/tasks");
-  await page.getByLabel("New task").fill("Across devices");
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill("Across devices");
+  await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Across devices")).toBeVisible();
   const storage = await first.storageState();
   await first.close();

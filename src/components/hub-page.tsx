@@ -67,7 +67,7 @@ export function HubPage({
       </header>
 
       {editing ? (
-        <Card className="fixed inset-x-3 bottom-[5.5rem] z-40 mx-auto grid max-h-[62vh] max-w-lg gap-3 overflow-auto md:inset-x-auto md:bottom-6 md:right-6 md:w-[28rem]">
+        <Card className="fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-h-[62vh] max-w-lg gap-3 overflow-auto md:inset-x-auto md:bottom-6 md:right-6 md:w-[28rem]">
           <Field label="Page name">
             <input className={inputClass} value={layout.title} onChange={(event) => save({ ...layout, title: event.target.value })} />
           </Field>
@@ -199,7 +199,7 @@ export function PageChrome({ pageId, title, children }: { pageId: string; title:
     <div className={`relative hub-${pageId} page-enter`}>
       <StickerLayer pageId={pageId} editing={editing} />
       {editing ? (
-        <Card className="fixed inset-x-3 bottom-[5.5rem] z-40 mx-auto grid max-h-[62vh] max-w-lg gap-3 overflow-auto md:inset-x-auto md:bottom-6 md:right-6 md:w-[28rem]">
+        <Card className="fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-h-[62vh] max-w-lg gap-3 overflow-auto md:inset-x-auto md:bottom-6 md:right-6 md:w-[28rem]">
           <p className="text-sm text-[var(--muted)]">Rename this page, add stickers, or tuck in a section of your own.</p>
           <Field label="Page name">
             <input className={inputClass} value={layout.title || title} onChange={(event) => update((draft) => {

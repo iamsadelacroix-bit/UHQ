@@ -1,66 +1,67 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useState } from "react";
-import { nextRepeatDate } from "@/lib/dates";
+import { formatShort, formatTime } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
-import { toggleTask } from "@/lib/tasks";
-import type { HubTag, Task } from "@/lib/types";
-import { Button, Card, Empty, Field, PageTitle, Tabs, inputClass } from "../ui";
+import { nextAfter, toggleTask } from "@/lib/tasks";
+import type { HomeNote, Task } from "@/lib/types";
+import { FormSheet } from "../form-sheet";
+import { Button, Card, Empty, PageTitle, Tabs } from "../ui";
+import { TaskEditor } from "./planner";
+
+const REPEAT = { none: "", daily: "every day", weekly: "every week", monthly: "every month" };
 
 export function TasksScreen() {
   const { data, update } = useLife();
   const [filter, setFilter] = useState("all");
-  const [title, setTitle] = useState("");
-  const [tag, setTag] = useState<HubTag>("home");
-  const [repeat, setRepeat] = useState<Task["repeat_rule"]>("none");
-  const [undo, setUndo] = useState<Task | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState("");
+  const [editing, setEditing] = useState<Task | "new" | null>(null);
+  const [note, setNote] = useState<HomeNote | "new" | null>(null);
+  const [showDone, setShowDone] = useState(20);
   const { today } = useToday();
+  const noteOpen = note === "new" ? null : note;
 
-  const visible = data.tasks.filter((task) => {
-    if (filter === "today") return task.date === today || task.due_date === today;
-    if (filter === "all") return true;
-    return task.hub_tag === filter;
-  });
-  const overdue = visible.filter((task) => !task.done && task.due_date && task.due_date < today);
-  const open = visible.filter((task) => !task.done && (!task.due_date || task.due_date >= today));
-  const done = visible.filter((task) => task.done);
+  const when = (task: Task) => task.date ?? task.due_date;
+  const bySoonest = (a: Task, b: Task) => `${when(a) ?? "9999"}${a.start ?? "99"}`.localeCompare(`${when(b) ?? "9999"}${b.start ?? "99"}`);
+  const visible = data.tasks.filter((task) => filter === "all" || (filter === "today" ? when(task) === today : task.hub_tag === filter));
+  const open = visible.filter((task) => !task.done).sort(bySoonest);
+  const groups = [
+    { title: "Overdue", tasks: open.filter((task) => (when(task) ?? today) < today) },
+    { title: "Today", tasks: open.filter((task) => when(task) === today) },
+    { title: "Coming up", tasks: open.filter((task) => (when(task) ?? "") > today) },
+    { title: "No date", tasks: open.filter((task) => !when(task)) },
+  ];
+  const done = visible.filter((task) => task.done).sort((a, b) => (b.completed_at ?? "").localeCompare(a.completed_at ?? ""));
 
-  function complete(task: Task) {
-    update((draft) => toggleTask(draft, task.id, today));
-  }
-
-  function startEdit(task: Task) {
-    setEditing(task.id);
-    setDraftTitle(task.title);
-  }
-
-  function saveEdit() {
-    const titleNext = draftTitle.trim();
-    if (!editing || !titleNext) return;
-    update((draft) => {
-      const item = draft.tasks.find((row) => row.id === editing);
-      if (!item) return;
-      item.title = titleNext;
-      item.updated_at = nowIso();
-    });
-    setEditing(null);
-  }
-
-  function remove(task: Task) {
-    setUndo(task);
-    update((draft) => {
-      draft.tasks = draft.tasks.filter((row) => row.id !== task.id);
-    });
-    window.setTimeout(() => setUndo((current) => (current?.id === task.id ? null : current)), 10000);
+  function row(task: Task) {
+    const date = when(task);
+    const late = !task.done && Boolean(date && date < today);
+    const meta = [date && date !== today ? formatShort(date) : "", task.start ? formatTime(task.start) : "", REPEAT[task.repeat_rule]].filter(Boolean).join(" · ");
+    return (
+      <div key={task.id} className="plan-row">
+        <button type="button" role="checkbox" aria-checked={task.done} aria-label={`Mark ${task.title} done`} className="plan-check" onClick={() => update((draft) => toggleTask(draft, task.id, today))}>
+          <span className={`check-circle ${task.done ? "done" : ""}`}>{task.done ? <Check size={14} /> : null}</span>
+        </button>
+        <button type="button" className="min-w-0 flex-1 py-2 text-left" aria-label={`Edit ${task.title}`} onClick={() => setEditing(task)}>
+          <span className={`block font-medium ${task.done ? "line-through opacity-60" : ""}`}>{task.title}</span>
+          {meta ? <span className={`block text-sm ${late ? "font-semibold text-[var(--danger)]" : "text-[var(--muted)]"}`}>{meta}</span> : null}
+        </button>
+        {late && task.repeat_rule !== "none" ? <button type="button" className="tap px-2 text-sm font-semibold text-[var(--brand)]" aria-label={`Skip ${task.title} this time`} onClick={() => update((draft) => {
+          const item = draft.tasks.find((entry) => entry.id === task.id);
+          if (!item) return;
+          item.date = nextAfter(item, today);
+          item.due_date = item.date;
+          item.updated_at = nowIso();
+        })}>Skip</button> : null}
+      </div>
+    );
   }
 
   return (
     <div>
-      <PageTitle title="Tasks & Home" subtitle="One list for chores and everything else." />
+      <PageTitle title="Tasks & Home" subtitle="One list for chores and everything else." action={<Button onClick={() => setEditing("new")}>Add task</Button>} />
       <Tabs
         value={filter}
         onChange={setFilter}
@@ -73,92 +74,46 @@ export function TasksScreen() {
           { id: "career", label: "Career" },
         ]}
       />
-      <Card className="mb-4">
-        <div className="grid gap-2 md:grid-cols-4">
-          <Field label="New task"><input id="new-task" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-          <Field label="Tag">
-            <select className={inputClass} value={tag} onChange={(e) => setTag(e.target.value as HubTag)}>
-              <option value="home">Home</option><option value="work">Work</option><option value="personal">Personal</option><option value="career">Career</option>
-            </select>
-          </Field>
-          <Field label="Repeat">
-            <select className={inputClass} value={repeat} onChange={(e) => setRepeat(e.target.value as Task["repeat_rule"])}>
-              <option value="none">None</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
-            </select>
-          </Field>
-          <div className="flex items-end">
-            <Button onClick={() => {
-              if (!title.trim()) return;
-              update((draft) => draft.tasks.unshift({
-                id: uid(), title: title.trim(), notes: "", date: today, start: null, end: null, priority_rank: null, done: false,
-                hub_tag: tag, repeat_rule: repeat, due_date: today, completed_at: null, updated_at: nowIso(),
-              }));
-              setTitle("");
-            }}>Add task</Button>
-          </div>
-        </div>
-      </Card>
-      {!visible.length ? <Empty title="Your task list is clear ✨ Add the next thing when you are ready." action={<Button onClick={() => document.getElementById("new-task")?.focus()}>+ Add now</Button>} /> : null}
-      {overdue.length ? <Section title="Overdue" tasks={overdue} editing={editing} draftTitle={draftTitle} onEdit={startEdit} onDraft={setDraftTitle} onSave={saveEdit} onDone={complete} onDelete={remove} onSkip={(task) => update((draft) => {
-        const item = draft.tasks.find((row) => row.id === task.id);
-        if (item && item.repeat_rule !== "none" && item.date) {
-          item.date = nextRepeatDate(item.date, item.repeat_rule);
-          item.due_date = item.date;
-        }
-      })} /> : null}
-      <Section title="Open" tasks={open} editing={editing} draftTitle={draftTitle} onEdit={startEdit} onDraft={setDraftTitle} onSave={saveEdit} onDone={complete} onDelete={remove} />
-      <Section title="Completed" tasks={done} editing={editing} draftTitle={draftTitle} onEdit={startEdit} onDraft={setDraftTitle} onSave={saveEdit} onDone={complete} onDelete={remove} />
+      {!visible.length ? <Empty title="Your task list is clear ✨ Add the next thing when you are ready." action={<Button onClick={() => setEditing("new")}>+ Add now</Button>} /> : null}
+      {groups.map((group) => group.tasks.length ? (
+        <Card key={group.title} className="mb-3">
+          <h2 className="font-heading text-xl">{group.title}</h2>
+          {group.tasks.map(row)}
+        </Card>
+      ) : null)}
+      {done.length ? (
+        <Card className="mb-3">
+          <h2 className="font-heading text-xl">Completed</h2>
+          {done.slice(0, showDone).map(row)}
+          {done.length > showDone ? <Button variant="ghost" className="mt-2" onClick={() => setShowDone(showDone + 50)}>Show older</Button> : null}
+        </Card>
+      ) : null}
       <Card className="mt-4">
         <h2 className="font-heading text-xl">Home notes</h2>
-        {data.home_notes.map((note) => (
-          <div key={note.id} className="mt-2 flex justify-between gap-2 text-sm">
-            <span>{note.title}{note.body ? ` · ${note.body}` : ""}</span>
-            <button className="text-[var(--brand)]" onClick={() => update((draft) => { draft.home_notes = draft.home_notes.filter((row) => row.id !== note.id); })}>Delete</button>
-          </div>
+        {data.home_notes.map((item) => (
+          <button key={item.id} type="button" className="money-line" aria-label={`Edit note ${item.title}`} onClick={() => setNote(item)}>
+            <b className="block">{item.title}</b>
+            {item.body ? <span className="block text-sm text-[var(--muted)]">{item.body}</span> : null}
+          </button>
         ))}
+        <Button className="mt-3" variant="soft" onClick={() => setNote("new")}>+ Add note</Button>
       </Card>
-      {undo ? (
-        <div className="btn-primary fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-4 py-2 text-sm">
-          Deleted. <button className="underline" onClick={() => { update((draft) => draft.tasks.unshift(undo)); setUndo(null); }}>Undo</button>
-        </div>
+      {editing ? <TaskEditor key={editing === "new" ? "new" : editing.id} task={editing === "new" ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {note ? (
+        <FormSheet
+          title={noteOpen ? "Edit note" : "Add note"}
+          onClose={() => setNote(null)}
+          start={noteOpen ? { title: noteOpen.title, body: noteOpen.body } : {}}
+          fields={[{ key: "title", label: "Title", required: true }, { key: "body", label: "Details", type: "textarea" }]}
+          onSave={(values) => update((draft) => {
+            const item = draft.home_notes.find((entry) => entry.id === noteOpen?.id);
+            if (item) Object.assign(item, values, { updated_at: nowIso() });
+            else draft.home_notes.unshift({ id: uid(), title: values.title, body: values.body, updated_at: nowIso() });
+          })}
+          onDelete={noteOpen ? () => update((draft) => { draft.home_notes = draft.home_notes.filter((entry) => entry.id !== noteOpen.id); }) : undefined}
+          deleteLabel="Delete note"
+        />
       ) : null}
     </div>
-  );
-}
-
-function Section({ title, tasks, editing, draftTitle, onEdit, onDraft, onSave, onDone, onDelete, onSkip }: {
-  title: string;
-  tasks: Task[];
-  editing: string | null;
-  draftTitle: string;
-  onEdit: (task: Task) => void;
-  onDraft: (value: string) => void;
-  onSave: () => void;
-  onDone: (task: Task) => void;
-  onDelete: (task: Task) => void;
-  onSkip?: (task: Task) => void;
-}) {
-  if (!tasks.length) return null;
-  return (
-    <Card className="mb-3">
-      <h2 className="font-heading text-xl">{title}</h2>
-      {tasks.map((task) => (
-        <div key={task.id} className="mt-3 flex items-center justify-between gap-2 text-sm">
-          {editing === task.id ? (
-            <input className={inputClass} aria-label="Edit task" value={draftTitle} onChange={(event) => onDraft(event.target.value)} />
-          ) : (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={task.done} onChange={() => onDone(task)} />
-              <span>{task.title}{task.repeat_rule !== "none" ? ` · ${task.repeat_rule}` : ""}{task.hub_tag ? ` · ${task.hub_tag}` : ""}</span>
-            </label>
-          )}
-          <div className="flex gap-2">
-            {editing === task.id ? <button className="text-[var(--brand)]" onClick={onSave}>Save</button> : <button className="text-[var(--brand)]" aria-label={`Edit ${task.title}`} onClick={() => onEdit(task)}>Edit</button>}
-            {onSkip && task.repeat_rule !== "none" ? <button className="text-[var(--brand)]" onClick={() => onSkip(task)}>Skip</button> : null}
-            <button className="text-[var(--brand)]" aria-label={`Delete ${task.title}`} onClick={() => onDelete(task)}>Delete</button>
-          </div>
-        </div>
-      ))}
-    </Card>
   );
 }

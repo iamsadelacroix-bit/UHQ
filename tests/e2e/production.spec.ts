@@ -58,14 +58,15 @@ test("owner can create, edit, delete, and reload a record in every hub", async (
   await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening|night)|Today|Welcome/ })).toBeVisible();
 
   await page.goto("/tasks");
-  await page.getByLabel("New task").fill(taskName);
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill(taskName);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(taskName)).toBeVisible();
   await page.reload();
   await expect(page.getByText(taskName)).toBeVisible();
   await page.getByRole("button", { name: `Edit ${taskName}` }).click();
-  await page.getByLabel("Edit task").fill(editedName);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByLabel("Title").fill(editedName);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(editedName)).toBeVisible();
   await page.reload();
   await expect(page.getByText(editedName)).toBeVisible();
@@ -73,12 +74,14 @@ test("owner can create, edit, delete, and reload a record in every hub", async (
   await page.goto("/planner");
   await page.getByRole("button", { name: "Add task" }).first().click();
   await page.getByLabel("Title").fill(planName);
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText(planName)).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(planName).first()).toBeVisible();
 
   await page.goto("/money/debt");
+  await page.getByRole("button", { name: /Add debt|Add now/ }).click();
   await page.getByLabel("Who is owed").fill(debtName);
-  await page.getByRole("button", { name: "Add debt" }).click();
+  await page.getByLabel("How much is left").fill("120");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: debtName })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { name: debtName })).toBeVisible();
@@ -91,9 +94,10 @@ test("owner can create, edit, delete, and reload a record in every hub", async (
   await expect(page.getByRole("textbox", { name: "Sleep hours" })).toHaveValue("7");
 
   await page.goto("/career");
-  await page.getByLabel("Organization").fill(orgName);
-  await page.getByLabel("Role").fill("Clerk");
   await page.getByRole("button", { name: "Add application" }).click();
+  await page.getByLabel("Organization").fill(orgName);
+  await page.getByRole("textbox", { name: "Role" }).fill("Clerk");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(orgName)).toBeVisible();
 
   await page.goto("/insights");
@@ -121,12 +125,16 @@ test("owner can create, edit, delete, and reload a record in every hub", async (
   expect(await opened.text()).toContain("private note");
 
   await page.goto("/career");
-  await page.getByRole("button", { name: "Delete" }).first().click();
+  await page.getByRole("button", { name: "Edit Clerk" }).first().click();
+  await page.getByRole("button", { name: "Delete application" }).click();
+  await page.getByRole("button", { name: "Yes, delete it" }).click();
   await page.reload();
   await expect(page.getByText(orgName)).toHaveCount(0);
 
   await page.goto("/tasks");
-  await page.getByRole("button", { name: `Delete ${editedName}` }).click();
+  await page.getByRole("button", { name: `Edit ${editedName}` }).click();
+  await page.getByRole("button", { name: "Delete task" }).click();
+  await page.getByRole("button", { name: "Yes, delete it" }).click();
   await page.reload();
   await expect(page.getByText(editedName)).toHaveCount(0);
 
@@ -198,13 +206,10 @@ test("import, cron, and a second user", async ({ request, page }) => {
 test("a second account cannot read or change the first account", async ({ request, page }) => {
   const adminLogin = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
   expect(adminLogin.ok()).toBeTruthy();
-  const inviteResponse = await request.post("/api/family", { data: { action: "invite", label: "Sam" } });
-  expect(inviteResponse.ok()).toBeTruthy();
-  const invite = (await inviteResponse.json()).code as string;
 
   const memberEmail = `sam-${Date.now()}@example.com`;
   const memberPassword = "member-pass-123";
-  const joined = await request.post("/api/auth/signup", { data: { email: memberEmail, password: memberPassword, code: invite, agree: true } });
+  const joined = await request.post("/api/auth/signup", { data: { email: memberEmail, password: memberPassword, agree: true } });
   expect(joined.ok()).toBeTruthy();
   await confirmEmail(request, memberEmail);
   const adminAgain = await request.post("/api/auth/password", { data: { email: ownerEmail, password: ownerPassword } });
@@ -215,8 +220,9 @@ test("a second account cannot read or change the first account", async ({ reques
   await finishSetup(page);
   await page.goto("/tasks");
   const ownerTaskTitle = `Owner only task ${Date.now()}`;
-  await page.getByLabel("New task").fill(ownerTaskTitle);
   await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByLabel("Title").fill(ownerTaskTitle);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(ownerTaskTitle)).toBeVisible();
   await page.goto("/documents");
   const ownerNote = `owner-note-${Date.now()}.txt`;

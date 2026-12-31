@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { addDays, formatTime } from "@/lib/dates";
+import { addDays, formatShort, formatTime } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { loggedAverage } from "@/lib/insights";
 import { nowIso, uid } from "@/lib/ids";
@@ -11,7 +11,7 @@ import type { MealType } from "@/lib/types";
 import { HeartPulse } from "lucide-react";
 import { HabitEditor } from "../habits";
 import { ResetCards } from "../routines";
-import { Button, Card, Empty, Field, PageTitle, Progress, Tabs, inputClass } from "../ui";
+import { Button, Card, Empty, Field, PageTitle, Progress, SegNav, Tabs, inputClass } from "../ui";
 
 export function WellnessNav({ current }: { current: string }) {
   const items = [
@@ -19,13 +19,7 @@ export function WellnessNav({ current }: { current: string }) {
     { id: "/wellness/meals", label: "Meals & water" },
     { id: "/wellness/history", label: "History" },
   ];
-  return (
-    <div className="seg-tabs mb-4">
-      {items.map((item) => (
-        <Link key={item.id} href={item.id} className={`seg-tab ${current === item.id ? "active" : ""}`}>{item.label}</Link>
-      ))}
-    </div>
-  );
+  return <SegNav items={items} current={current} />;
 }
 
 function Stepper({ label, value, onChange, step, max }: { label: string; value: string; onChange: (value: string) => void; step: number; max: number }) {
@@ -205,8 +199,8 @@ export function MealsScreen() {
         <Card className="mt-4">
           {meals.map((meal) => (
             <div key={meal.id} className="mt-2 flex justify-between text-sm">
-              <span>{formatTime(meal.time)} · {meal.type} · {meal.description}</span>
-              <button className="text-[var(--brand)]" onClick={() => update((draft) => { draft.meals = draft.meals.filter((item) => item.id !== meal.id); })}>Delete</button>
+              <span><b className="capitalize">{meal.type}</b> · {meal.description} · {formatTime(meal.time)}</span>
+              <button className="tap px-2 font-semibold text-[var(--brand)]" aria-label={`Delete ${meal.description || meal.type}`} onClick={() => update((draft) => { draft.meals = draft.meals.filter((item) => item.id !== meal.id); })}>Delete</button>
             </div>
           ))}
         </Card>
@@ -242,7 +236,7 @@ export function HistoryScreen() {
           return (
             <Card key={metric.key}>
               <h2 className="font-heading text-xl">{metric.label}</h2>
-              <p className="text-sm text-[var(--muted)]">{avg.value == null ? "No data yet" : `Average ${avg.value.toFixed(1)} based on ${avg.n} days`}</p>
+              <p className="text-sm text-[var(--muted)]">{avg.value == null ? "No data yet" : `Average ${avg.value.toFixed(1)} over ${avg.n} day${avg.n === 1 ? "" : "s"}`}</p>
               <svg className="mt-3 h-32 w-full" viewBox={`0 0 ${Math.max(days.length, 1) * 12} 88`} role="img" aria-label={`${metric.label} over ${range} days`}>
                 <defs>
                   <linearGradient id={`well-${metric.key}`} x1="0" x2="0" y1="0" y2="1">
@@ -273,7 +267,7 @@ export function HistoryScreen() {
       </Card>
       <Card className="mt-4">
         <h2 className="font-heading text-xl">History</h2>
-        {checkins.slice().reverse().map((item) => <p key={item.id} className="mt-2 text-sm">{item.date}: mood {item.mood}, sleep {item.sleep_hours}h</p>)}
+        {checkins.slice().sort((a, b) => b.date.localeCompare(a.date)).map((item) => <p key={item.id} className="mt-2 text-sm"><b>{formatShort(item.date)}</b> · mood {item.mood} of 5 · {item.sleep_hours} hours of sleep</p>)}
       </Card>
     </div>
   );

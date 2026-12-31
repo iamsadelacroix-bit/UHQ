@@ -8,6 +8,9 @@ import { posthogConfigured, readAnalyticsConsent } from "@/lib/analytics";
 import { setAnalyticsConsent } from "@/components/analytics";
 import { buildBackup, moneyCsv, parseBackup, trackersCsv } from "@/lib/backup";
 import { useLife } from "@/lib/store";
+import { weekdayIndex } from "@/lib/dates";
+import { pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/push";
+import { ConfirmButton } from "../form-sheet";
 import { Button, Card, Field, PageTitle, inputClass } from "../ui";
 import { LegalLinks } from "../legal-links";
 import { InstallLifeHQ } from "../install-life-hq";
@@ -16,6 +19,7 @@ import { isStandalone } from "@/lib/install";
 export function SettingsScreen() {
   const { data, update, mode, resetDemo, signOut, replace } = useLife();
   const [message, setMessage] = useState("");
+  const [calendarNote, setCalendarNote] = useState("");
   const [analyticsOn, setAnalyticsOn] = useState(() => readAnalyticsConsent());
   const settings = data.settings;
   const installed = useSyncExternalStore(() => () => {}, () => isStandalone(), () => false);
@@ -32,7 +36,8 @@ export function SettingsScreen() {
 
   async function exportData(kind: "json" | "money" | "trackers") {
     if (mode === "production") {
-      const response = await apiFetch(`/api/account/export?kind=${kind}`);
+      const response = await apiFetch(`/api/account/export?kind=${kind}`).catch(() => null);
+      if (!response) return setMessage("No connection. Try again when you are online.");
       if (!response.ok) return setMessage("Could not export this account.");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
@@ -56,7 +61,7 @@ export function SettingsScreen() {
     try {
       parsed = JSON.parse(text);
     } catch {
-      return setMessage("That file is not valid JSON.");
+      return setMessage("That file is not a Life HQ backup.");
     }
     const backup = parseBackup(parsed);
     if (!backup.ok) return setMessage(backup.error);
@@ -76,17 +81,6 @@ export function SettingsScreen() {
     window.location.reload();
   }
 
-  async function enableNotifications() {
-    if (!("Notification" in window)) return setMessage("This browser does not support notifications.");
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") {
-      setMessage("Notifications are off. On iPhone, allow them in Settings after adding Life HQ to the Home Screen.");
-      return;
-    }
-    update((draft) => { draft.settings.notifications_enabled = true; });
-    setMessage("Notifications allowed. Briefing text stays generic.");
-  }
-
   async function importIcs(file: File) {
     const text = await file.text();
     const events = parseIcs(text);
@@ -98,13 +92,14 @@ export function SettingsScreen() {
         });
       }
     });
-    setMessage(`${events.length} events read from the calendar file.`);
+    setCalendarNote(events.length ? `${events.length} event${events.length === 1 ? "" : "s"} added from that file.` : "No events were found in that file.");
   }
 
   async function importIcalUrl() {
-    if (!settings.ical_url.startsWith("https://")) return setMessage("Use a public https calendar link.");
-    const response = await apiFetch("/api/calendar/ical", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: settings.ical_url }) });
-    if (!response.ok) return setMessage("Could not read that calendar link.");
+    if (!settings.ical_url.startsWith("https://")) return setCalendarNote("Paste a calendar link that starts with https://.");
+    const response = await apiFetch("/api/calendar/ical", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: settings.ical_url }) }).catch(() => null);
+    if (!response) return setCalendarNote("No connection. Try again when you are online.");
+    if (!response.ok) return setCalendarNote("Could not read that calendar link. Check that it is the public one.");
     const payload = await response.json();
     update((draft) => {
       for (const event of payload.events ?? []) {
@@ -116,7 +111,7 @@ export function SettingsScreen() {
       const connection = draft.connections.find((item) => item.provider === "ical");
       if (connection) { connection.status = "connected"; connection.last_sync = nowIso(); }
     });
-    setMessage("Calendar subscription imported.");
+    setCalendarNote("Your calendar is in. Come back and tap Import again to pick up changes.");
   }
 
   return (
@@ -145,22 +140,22 @@ export function SettingsScreen() {
             <option value="sunday">Sunday</option>
           </select>
         </Field>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">Appearance</span>
-          <Button variant="ghost" onClick={() => update((draft) => {
-            const order = ["atelier", "midnight", "stickers"] as const;
-            const current = draft.settings.prefs.design.look;
-            const next = order[(Math.max(0, order.indexOf(current as typeof order[number])) + 1) % order.length];
+        <Field label="Look">
+          <select className={inputClass} value={["atelier", "midnight", "stickers"].includes(settings.prefs.design.look) ? settings.prefs.design.look : "custom"} onChange={(e) => update((draft) => {
+            const next = e.target.value as typeof settings.prefs.design.look;
             draft.settings.prefs.design.look = next;
             draft.settings.theme = next === "midnight" ? "dark" : "light";
           })}>
-            {settings.prefs.design.look === "atelier" ? "Switch to Velvet Midnight" : settings.prefs.design.look === "midnight" ? "Switch to Cool Girl Scrapbook" : "Switch to Atelier Tiffany"}
-          </Button>
-        </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.hide_amounts} onChange={(e) => update((draft) => { draft.settings.hide_amounts = e.target.checked; })} /> Hide amounts</label>
-        <Field label="Water goal"><input className={inputClass} type="number" value={settings.water_goal} onChange={(e) => update((draft) => { draft.settings.water_goal = Number(e.target.value); })} /></Field>
-        <Field label="Money buffer"><input className={inputClass} type="number" value={settings.buffer} onChange={(e) => update((draft) => { draft.settings.buffer = Number(e.target.value); })} /></Field>
-        <Field label="Payday cadence">
+            <option value="atelier">Atelier Tiffany</option>
+            <option value="midnight">Velvet Midnight</option>
+            <option value="stickers">Cool Girl Scrapbook</option>
+            {["atelier", "midnight", "stickers"].includes(settings.prefs.design.look) ? null : <option value="custom">My own colors</option>}
+          </select>
+        </Field>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.hide_amounts} onChange={(e) => update((draft) => { draft.settings.hide_amounts = e.target.checked; })} /> Hide money amounts</label>
+        <NumberSetting label={`Water goal (${settings.water_unit} a day)`} value={settings.water_goal} min={1} onSave={(value) => update((draft) => { draft.settings.water_goal = value; })} />
+        <NumberSetting label="Money to always keep back ($)" value={settings.buffer} min={0} onSave={(value) => update((draft) => { draft.settings.buffer = value; })} />
+        <Field label="How often you are paid">
           <select className={inputClass} value={settings.payday_cadence ?? ""} onChange={(e) => update((draft) => { draft.settings.payday_cadence = (e.target.value || null) as typeof settings.payday_cadence; })}>
             <option value="">Not set</option>
             <option value="weekly">Weekly</option>
@@ -169,25 +164,31 @@ export function SettingsScreen() {
             <option value="monthly">Monthly</option>
           </select>
         </Field>
+        {settings.payday_cadence && settings.payday_cadence !== "semimonthly" ? (
+          <Field label="Next payday"><input className={inputClass} type="date" value={settings.payday_anchor ?? ""} onChange={(e) => update((draft) => {
+            if (!e.target.value) return;
+            draft.settings.payday_anchor = e.target.value;
+            draft.settings.payday_weekday = weekdayIndex(e.target.value);
+          })} /></Field>
+        ) : null}
       </Card>
 
       <Card className="grid gap-3">
-        <h2 className="font-heading text-xl">Connections</h2>
-        {data.connections.map((connection) => (
-          <p key={connection.id} className="text-sm">{connection.provider}: {connection.status} · {connection.detail}</p>
-        ))}
-        {mode === "production" ? <GoogleConnect /> : <p className="text-sm text-[var(--muted)]">Google connections turn on after Vercel and Google setup. Demo mode uses sample mail.</p>}
-        <Field label="Import .ics file"><input className={inputClass} type="file" accept=".ics,text/calendar" onChange={(e) => { const file = e.target.files?.[0]; if (file) void importIcs(file); }} /></Field>
-        <Field label="Public iCal link"><input className={inputClass} value={settings.ical_url} onChange={(e) => update((draft) => { draft.settings.ical_url = e.target.value; })} /></Field>
-        <Button variant="soft" onClick={() => void importIcalUrl()}>Import calendar link</Button>
+        <h2 className="font-heading text-xl">Calendar and mail</h2>
+        {mode === "production" ? <GoogleConnect connected={data.connections.some((item) => item.provider === "google_calendar" && item.status === "connected")} /> : <p className="text-sm text-[var(--muted)]">This demo uses sample mail and events.</p>}
+        <p className="text-sm text-[var(--muted)]">You can bring in any calendar with its public link, or a calendar file. Banks connect from the Money page.</p>
+        <Field label="Calendar file (.ics)"><input className={inputClass} type="file" accept=".ics,text/calendar" onChange={(e) => { const file = e.target.files?.[0]; if (file) void importIcs(file); }} /></Field>
+        <Field label="Calendar link"><input className={inputClass} inputMode="url" placeholder="https://" value={settings.ical_url} onChange={(e) => update((draft) => { draft.settings.ical_url = e.target.value; })} /></Field>
+        <Button variant="soft" onClick={() => void importIcalUrl()}>Import from link</Button>
+        {calendarNote ? <p className="text-sm font-semibold" role="status">{calendarNote}</p> : null}
       </Card>
 
       <Card className="grid gap-3">
         <h2 className="font-heading text-xl">Privacy</h2>
         <p className="text-sm text-[var(--muted)]">
           {posthogConfigured()
-            ? "Anonymous usage and error reports stay off until you turn them on. They go to PostHog only after that choice. Inputs and page text are masked, session recording stays off, and Life HQ does not track you across other apps."
-            : "Analytics stays off until PostHog is configured."}
+            ? "Off until you turn it on. If you do, anonymous usage and error reports go to PostHog. What you type is hidden, your screen is never recorded, and Life HQ does not track you in other apps."
+            : "Usage reports are off. Nothing is sent."}
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -209,13 +210,13 @@ export function SettingsScreen() {
 
       <Card className="grid gap-3">
         <h2 className="font-heading text-xl">Notifications</h2>
-        <p className="text-sm text-[var(--muted)]">Morning around 9 AM, afternoon around 2 PM, Sunday roundup. Lock-screen text stays generic.</p>
-        <Button onClick={() => void enableNotifications()}>Turn on notifications</Button>
+        <p className="text-sm text-[var(--muted)]">A nudge when your morning, afternoon and Sunday briefings are ready. It never shows anything private on your lock screen.</p>
+        {mode === "demo" ? <p className="text-sm">Notifications work once you have an account.</p> : <PushSetting onChange={(on) => update((draft) => { draft.settings.notifications_enabled = on; })} />}
       </Card>
 
       <Card className="grid gap-3">
-        <h2 className="font-heading text-xl">Data</h2>
-        <p className="text-sm text-[var(--muted)]">Download only this account. Restore merges the backup by record id and can be run again safely. Records that are not in the file stay as they are.</p>
+        <h2 className="font-heading text-xl">Your data</h2>
+        <p className="text-sm text-[var(--muted)]">Keep a copy of everything, or bring one back. Restoring adds what is in the file and leaves the rest alone.</p>
         <Button variant="ghost" onClick={() => void exportData("json")}>Download JSON backup</Button>
         <Button variant="ghost" onClick={() => void exportData("money")}>Download money CSV</Button>
         <Button variant="ghost" onClick={() => void exportData("trackers")}>Download trackers CSV</Button>
@@ -226,29 +227,90 @@ export function SettingsScreen() {
             <Button variant="ghost" onClick={() => resetDemo(false)}>Clear demo data</Button>
           </div>
         ) : (
-          <Button variant="danger" onClick={() => {
-            if (prompt("Type DELETE to erase Life HQ data") !== "DELETE") return;
-            if (!confirm("Delete all Life HQ data? This cannot be undone.")) return;
-            void apiFetch("/api/data", { method: "DELETE" }).then(() => window.location.reload());
-          }}>Delete data</Button>
+          <ConfirmButton label="Erase my Life HQ data" question="Yes, erase it all for good" onConfirm={() => {
+            void apiFetch("/api/data", { method: "DELETE" }).then((response) => {
+              if (response.ok) window.location.reload();
+              else setMessage("Nothing was erased. Try again.");
+            }).catch(() => setMessage("No connection. Nothing was erased."));
+          }} />
         )}
         {mode === "production" ? <Button variant="ghost" onClick={() => void signOut()}>Sign out</Button> : null}
         {mode === "production" ? <AccountTools /> : null}
-        {message ? <p className="text-sm">{message}</p> : null}
+        {message ? <p className="text-sm font-semibold" role="status">{message}</p> : null}
       </Card>
     </div>
   );
 }
 
-function GoogleConnect() {
+function NumberSetting({ label, value, min, onSave }: { label: string; value: number; min: number; onSave: (value: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const number = Number(text);
+  const good = text.trim() !== "" && Number.isFinite(number) && number >= min;
+  return (
+    <div>
+      <Field label={label}><input className={inputClass} inputMode="decimal" value={text} onChange={(event) => {
+        setText(event.target.value);
+        const next = Number(event.target.value);
+        if (event.target.value.trim() && Number.isFinite(next) && next >= min) onSave(next);
+      }} /></Field>
+      {good ? null : <p className="mt-1 text-sm font-semibold text-[var(--danger)]" role="alert">Use a number of {min} or more.</p>}
+    </div>
+  );
+}
+
+const PUSH_TEXT: Record<PushState, string> = {
+  on: "Notifications are on for this phone.",
+  off: "",
+  blocked: "Notifications are blocked. Open your phone’s Settings, find Life HQ under Notifications, and allow them.",
+  install: "On an iPhone, add Life HQ to your Home Screen first. Then open it from there and turn notifications on.",
+  unsupported: "This browser does not support notifications.",
+};
+
+function PushSetting({ onChange }: { onChange: (on: boolean) => void }) {
+  const [state, setState] = useState<PushState | null>(null);
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void pushState().then(setState);
+  }, []);
+
+  async function change(next: () => Promise<PushState>) {
+    setBusy(true);
+    setProblem("");
+    try {
+      const result = await next();
+      setState(result);
+      onChange(result === "on");
+    } catch {
+      setProblem("That didn’t go through. Check your connection and try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <>
+      {state && PUSH_TEXT[state] ? <p className="text-sm font-semibold" role="status">{PUSH_TEXT[state]}</p> : null}
+      {problem ? <p className="text-sm font-semibold text-[var(--danger)]" role="alert">{problem}</p> : null}
+      {state === "on" ? <Button variant="ghost" disabled={busy} onClick={() => void change(turnOffPush)}>Turn off notifications</Button> : null}
+      {state === "off" ? <Button disabled={busy} onClick={() => void change(turnOnPush)}>Turn on notifications</Button> : null}
+    </>
+  );
+}
+
+function GoogleConnect({ connected }: { connected: boolean }) {
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
     void apiFetch("/api/account/role").then(async (response) => {
       if (response.ok) setAdmin(Boolean((await response.json()).admin));
-    });
+    }).catch(() => undefined);
   }, []);
-  if (!admin) return <p className="text-sm text-[var(--muted)]">Gmail and Calendar stay with the admin account. Google requires app verification, and Gmail’s restricted access also needs a paid security assessment, before those connections can be offered to other people.</p>;
-  return <a className="text-sm font-medium text-[var(--brand)]" href="/api/google/start">Connect Gmail and Calendar</a>;
+  if (!admin) return null;
+  return (
+    <div className="grid gap-2">
+      <p className="text-sm">{connected ? "Gmail and Google Calendar are connected." : "Gmail and Google Calendar are not connected yet."}</p>
+      <a className="tap inline-flex items-center text-sm font-semibold text-[var(--brand)]" href="/api/google/start">{connected ? "Connect again" : "Connect Gmail and Calendar"}</a>
+    </div>
+  );
 }
 
 function AccountTools() {
@@ -259,18 +321,22 @@ function AccountTools() {
       if (!response.ok) return;
       const payload = await response.json();
       setTokens(payload.tokens ?? []);
-    });
+    }).catch(() => undefined);
   }, [token]);
   return (
     <div className="grid gap-2">
-      <Button variant="soft" onClick={() => void apiFetch("/api/import-token", { method: "POST" }).then((response) => response.json()).then((payload) => setToken(payload.token ?? ""))}>Create import token</Button>
-      {token ? <p className="text-sm">Copy this token now. It is shown once: {token}</p> : null}
+      <details className="rounded-2xl border border-[var(--line)] p-3">
+      <summary className="tap flex items-center text-sm font-semibold">For other apps and assistants</summary>
+      <p className="my-2 text-sm text-[var(--muted)]">A private code that lets an app you trust add things to your Life HQ.</p>
+      <Button variant="soft" onClick={() => void apiFetch("/api/import-token", { method: "POST" }).then((response) => response.json()).then((payload) => setToken(payload.token ?? "")).catch(() => undefined)}>Create a code</Button>
+      {token ? <p className="text-sm">Copy this now. It is shown once: {token}</p> : null}
       {tokens.map((item) => (
         <p key={item.id} className="flex items-center justify-between gap-2 text-sm">
-          <span>{item.token_prefix}… {item.revoked_at ? "revoked" : "active"}</span>
-          {!item.revoked_at ? <button className="text-[var(--brand)]" onClick={() => void apiFetch("/api/import-token", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id }) }).then(() => setTokens((current) => current.map((row) => row.id === item.id ? { ...row, revoked_at: new Date().toISOString() } : row)))}>Revoke</button> : null}
+          <span>{item.token_prefix}… {item.revoked_at ? "turned off" : "on"}</span>
+          {!item.revoked_at ? <button className="text-[var(--brand)]" onClick={() => void apiFetch("/api/import-token", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: item.id }) }).then(() => setTokens((current) => current.map((row) => row.id === item.id ? { ...row, revoked_at: new Date().toISOString() } : row)))}>Turn off</button> : null}
         </p>
       ))}
+      </details>
       <AccountDelete />
     </div>
   );
@@ -282,7 +348,8 @@ function AccountDelete() {
   const [message, setMessage] = useState("");
 
   async function downloadExport() {
-    const response = await apiFetch("/api/account/export?kind=json");
+    const response = await apiFetch("/api/account/export?kind=json").catch(() => null);
+    if (!response) return setMessage("No connection. Try again when you are online.");
     if (!response.ok) return setMessage("Could not export this account.");
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
@@ -295,7 +362,8 @@ function AccountDelete() {
   }
 
   async function remove() {
-    const response = await apiFetch("/api/account", { method: "DELETE" });
+    const response = await apiFetch("/api/account", { method: "DELETE" }).catch(() => null);
+    if (!response) return setMessage("No connection. Nothing was deleted.");
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) return setMessage(payload.error ?? "Could not delete this account.");
     window.location.assign("/sign-in");

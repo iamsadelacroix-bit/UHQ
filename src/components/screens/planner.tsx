@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   addDays,
@@ -18,11 +18,13 @@ import {
 } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { nowIso, uid } from "@/lib/ids";
-import { nextPayday } from "@/lib/money";
+import { billsBetween, formatMoney, nextPayday } from "@/lib/money";
 import { rememberEdit, useLife } from "@/lib/store";
-import type { Goal, Task } from "@/lib/types";
-import { CalendarDays, Sparkles, Star } from "lucide-react";
-import { Button, Card, Empty, Field, Modal, PageTitle, Progress, inputClass } from "../ui";
+import { toggleTask } from "@/lib/tasks";
+import type { CalendarEvent, Goal, Milestone, Task } from "@/lib/types";
+import { CalendarDays, Check, Sparkles, Star } from "lucide-react";
+import { ConfirmButton, FormSheet } from "../form-sheet";
+import { Button, Card, Empty, Field, Modal, PageTitle, Progress, SegNav, inputClass } from "../ui";
 
 const VIEWS = [
   { id: "/planner", label: "Today" },
@@ -33,18 +35,10 @@ const VIEWS = [
 ];
 
 export function PlannerNav({ current }: { current: string }) {
-  return (
-    <div className="seg-tabs mb-4">
-      {VIEWS.map((view) => (
-        <Link key={view.id} href={view.id} className={`seg-tab ${current === view.id ? "active" : ""}`}>
-          {view.label}
-        </Link>
-      ))}
-    </div>
-  );
+  return <SegNav items={VIEWS} current={current} />;
 }
 
-function TaskEditor({ task, date: initialDate, onClose }: { task?: Task | null; date?: string; onClose: () => void }) {
+export function TaskEditor({ task, date: initialDate, onClose }: { task?: Task | null; date?: string; onClose: () => void }) {
   const { update } = useLife();
   const [title, setTitle] = useState(task?.title ?? "");
   const { today: liveToday } = useToday();
@@ -93,11 +87,45 @@ function TaskEditor({ task, date: initialDate, onClose }: { task?: Task | null; 
             <option value="none">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
           </select>
         </Field>
-        {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
+        {error ? <p className="text-sm font-semibold text-[var(--danger)]" role="alert">{error}</p> : null}
         <Button onClick={save}>Save</Button>
+        {task ? <ConfirmButton label="Delete task" onConfirm={() => { update((draft) => { draft.tasks = draft.tasks.filter((row) => row.id !== task.id); }); onClose(); }} /> : null}
       </div>
     </Modal>
   );
+}
+
+function EventEditor({ event, onClose }: { event: CalendarEvent; onClose: () => void }) {
+  const { update } = useLife();
+  return (
+    <FormSheet
+      title="Edit event"
+      onClose={onClose}
+      start={{ title: event.title, date: event.date, start: event.start ?? "", end: event.end ?? "", location: event.location }}
+      fields={[{ key: "title", label: "Title", required: true }, { key: "date", label: "Date", type: "date", required: true }, { key: "start", label: "Start", type: "time" }, { key: "end", label: "End", type: "time" }, { key: "location", label: "Place" }]}
+      onSave={(values) => update((draft) => {
+        const row = draft.calendar_events.find((item) => item.id === event.id);
+        if (row) Object.assign(row, { title: values.title, date: values.date, start: values.start || null, end: values.end || null, location: values.location, updated_at: nowIso() });
+      })}
+      onDelete={() => update((draft) => { draft.calendar_events = draft.calendar_events.filter((row) => row.id !== event.id); })}
+      deleteLabel="Delete event"
+    />
+  );
+}
+
+/** Opens whatever was tapped: tasks and events here, appointments and bills on their own pages. */
+function useOpenItem() {
+  const { data } = useLife();
+  const router = useRouter();
+  const [task, setTask] = useState<Task | null>(null);
+  const [event, setEvent] = useState<CalendarEvent | null>(null);
+  function open(kind: "task" | "event" | "appointment" | "bill", id: string) {
+    if (kind === "task") setTask(data.tasks.find((row) => row.id === id) ?? null);
+    else if (kind === "event") setEvent(data.calendar_events.find((row) => row.id === id) ?? null);
+    else router.push(kind === "bill" ? "/money/bills" : `/appointments?item=${id}`);
+  }
+  const sheet = task ? <TaskEditor key={task.id} task={task} onClose={() => setTask(null)} /> : event ? <EventEditor key={event.id} event={event} onClose={() => setEvent(null)} /> : null;
+  return { open, sheet };
 }
 
 export function PlannerTodayScreen() {
@@ -107,13 +135,13 @@ export function PlannerTodayScreen() {
   const requested = params.get("date") ?? "";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : today;
   const focus = params.get("item") ?? "";
-  const [editor, setEditor] = useState<Task | null | undefined>(undefined);
+  const [adding, setAdding] = useState(false);
+  const { open, sheet } = useOpenItem();
   const tasks = data.tasks.filter((task) => task.date === day);
   const anytime = tasks.filter((task) => !task.start);
   const timed = tasks.filter((task) => task.start).sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
   const events = data.calendar_events.filter((event) => event.date === day);
   const dayAppointments = data.appointments.filter((item) => item.date === day);
-  const calendar = data.connections.find((item) => item.provider === "google_calendar");
   const priorities = data.priorities.find((item) => item.date === day)?.task_ids ?? [];
 
   function togglePriority(id: string) {
@@ -133,85 +161,92 @@ export function PlannerTodayScreen() {
     document.getElementById(`planner-${focus}`)?.scrollIntoView({ block: "center" });
   }, [focus, day]);
 
+  const timeline = [
+    ...events.map((event) => ({ kind: "event" as const, start: event.start, title: event.title, id: event.id, end: event.end, done: false })),
+    ...dayAppointments.map((item) => ({ kind: "appointment" as const, start: item.start, title: item.title, id: item.id, end: item.end, done: false })),
+    ...timed.map((task) => ({ kind: "task" as const, start: task.start, title: task.title, id: task.id, end: task.end, done: task.done })),
+  ].sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+
+  function row(kind: "event" | "appointment" | "task", id: string, title: string, when: string | null, done: boolean) {
+    return (
+      <div key={id} id={`planner-${id}`} className={`plan-row ${focus === id ? "is-target" : ""}`}>
+        {kind === "task" ? <button type="button" role="checkbox" aria-checked={done} aria-label={`Mark ${title} done`} className="plan-check" onClick={() => update((draft) => toggleTask(draft, id, today))}><span className={`check-circle ${done ? "done" : ""}`}>{done ? <Check size={14} /> : null}</span></button> : <span className="plan-check"><span className={`dot ${kind === "event" ? "sage" : "coral"}`} /></span>}
+        <button type="button" className="min-w-0 flex-1 py-2 text-left" aria-label={`Open ${title}`} onClick={() => open(kind, id)}>
+          <span className={`block font-medium ${done ? "line-through opacity-60" : ""}`}>{title}</span>
+          {when ? <span className="block text-sm text-[var(--muted)]">{when}</span> : null}
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div>
-      <PageTitle title="Planner" subtitle={day === today ? "Today" : formatShort(day)} action={<Button onClick={() => setEditor(null)}>Add task</Button>} />
+      <PageTitle title="Planner" subtitle={day === today ? "Today" : formatShort(day)} action={<Button onClick={() => setAdding(true)}>Add task</Button>} />
       <PlannerNav current="/planner" />
-      {calendar?.status !== "connected" ? <p className="mb-3 text-sm text-[var(--muted)]">Showing Life HQ tasks and manual events. Connect Google Calendar or import an iCal file in Settings.</p> : null}
-      {!tasks.length && !events.length && !dayAppointments.length ? <Empty icon={CalendarDays} title={day === today ? "Today is open ✨ Add your first task and the day can take shape." : "This day is open ✨ Add the first task and it can take shape."} action={<Button onClick={() => setEditor(null)}>+ Add now</Button>} /> : null}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="font-heading text-xl">Timeline</h2>
-          {[...events.map((event) => ({ kind: "event" as const, start: event.start, title: event.title, id: event.id, end: event.end })), ...dayAppointments.map((item) => ({ kind: "appointment" as const, start: item.start, title: item.title, id: item.id, end: item.end })), ...timed.map((task) => ({ kind: "task" as const, start: task.start, title: task.title, id: task.id, end: task.end, done: task.done }))].sort((a, b) => (a.start ?? "").localeCompare(b.start ?? "")).map((item, index, list) => {
-            const overlap = list.some((other, otherIndex) => otherIndex !== index && timesOverlap(item.start, item.end, other.start, other.end));
-            return (
-              <div key={item.id} id={`planner-${item.id}`} className={`mt-3 flex items-start justify-between gap-2 rounded-2xl bg-[var(--page)] p-3 ${focus === item.id ? "is-target" : ""}`}>
-                <div>
-                  <p className="text-sm font-medium">{formatTime(item.start)} · {item.title}</p>
-                  {overlap ? <p className="text-xs text-[var(--muted)]">Overlap</p> : null}
-                </div>
-                {item.kind === "task" ? <button className="text-sm text-[var(--brand)]" onClick={() => setEditor(data.tasks.find((task) => task.id === item.id) ?? null)}>Edit</button> : null}
-              </div>
-            );
-          })}
-        </Card>
-        <Card>
-          <h2 className="font-heading text-xl">Anytime</h2>
-          {anytime.map((task) => (
-            <div key={task.id} id={`planner-${task.id}`} className={`mt-3 flex items-center justify-between gap-2 ${focus === task.id ? "is-target" : ""}`}>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={task.done} onChange={() => update((draft) => {
-                  const item = draft.tasks.find((row) => row.id === task.id);
-                  if (item) { item.done = !item.done; item.completed_at = item.done ? nowIso() : null; }
-                })} />
-                {task.title}
-              </label>
-              <button className="text-sm text-[var(--brand)]" onClick={() => togglePriority(task.id)}>{priorities.includes(task.id) ? "Priority" : "Make priority"}</button>
-            </div>
-          ))}
-          <h3 className="mt-4 font-medium">Top 3</h3>
-          <p className="text-sm text-[var(--muted)]">{priorities.length}/3 selected. Timed tasks can also be marked from Edit.</p>
-          {timed.map((task) => (
-            <button key={task.id} className="mt-2 block text-sm text-[var(--brand)]" onClick={() => togglePriority(task.id)}>
-              {priorities.includes(task.id) ? "Remove" : "Add"} {task.title}
-            </button>
-          ))}
-        </Card>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <Link className="icon-btn" aria-label="Previous day" href={`/planner?date=${addDays(day, -1)}`}>‹</Link>
+        <p className="font-semibold">{formatWeekday(day)}, {formatShort(day)}</p>
+        <Link className="icon-btn" aria-label="Next day" href={`/planner?date=${addDays(day, 1)}`}>›</Link>
       </div>
-      {editor !== undefined ? <TaskEditor task={editor} date={day} onClose={() => setEditor(undefined)} /> : null}
+      {!tasks.length && !events.length && !dayAppointments.length ? <Empty icon={CalendarDays} title={day === today ? "Today is open ✨ Add your first task and the day can take shape." : "This day is open ✨ Add the first task and it can take shape."} action={<Button onClick={() => setAdding(true)}>+ Add now</Button>} /> : null}
+      {events.length || dayAppointments.length || tasks.length ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {timeline.length ? (
+            <Card>
+              <h2 className="font-heading text-xl">Schedule</h2>
+              {timeline.map((item, index) => {
+                const overlap = timeline.some((other, otherIndex) => otherIndex !== index && timesOverlap(item.start, item.end, other.start, other.end));
+                return row(item.kind, item.id, item.title, `${formatTime(item.start)}${item.end ? ` – ${formatTime(item.end)}` : ""}${overlap ? " · overlaps another plan" : ""}`, item.done);
+              })}
+            </Card>
+          ) : null}
+          {anytime.length ? (
+            <Card>
+              <h2 className="font-heading text-xl">Anytime</h2>
+              {anytime.map((task) => row("task", task.id, task.title, null, task.done))}
+            </Card>
+          ) : null}
+          {tasks.length ? (
+            <Card>
+              <h2 className="font-heading text-xl">Top 3</h2>
+              <p className="text-sm text-[var(--muted)]">{priorities.length >= 3 ? "Three picked. Tap one to swap it out." : "Tap up to three tasks that matter most."}</p>
+              <div className="plan-chips mt-3 flex flex-wrap gap-2">
+                {tasks.map((task) => {
+                  const on = priorities.includes(task.id);
+                  return <button key={task.id} type="button" aria-pressed={on} disabled={!on && priorities.length >= 3} className={`soft-chip ${on ? "on" : ""}`} onClick={() => togglePriority(task.id)}>{task.title}</button>;
+                })}
+              </div>
+            </Card>
+          ) : null}
+        </div>
+      ) : null}
+      {adding ? <TaskEditor date={day} onClose={() => setAdding(false)} /> : null}
+      {sheet}
     </div>
   );
 }
 
 export function PlannerWeekScreen() {
-  const { data, update } = useLife();
+  const { data } = useLife();
   const { today } = useToday();
   const [anchor, setAnchor] = useState(today);
   const start = startOfWeek(anchor, data.settings.week_start);
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const [moveId, setMoveId] = useState<string | null>(null);
-
-  function moveTask(task: Task, date: string) {
-    if (task.repeat_rule !== "none" && !confirm("Move only this one? Cancel keeps it. Use Tasks to change the series.")) return;
-    update((draft) => {
-      const item = draft.tasks.find((row) => row.id === task.id);
-      if (item) { item.date = date; item.due_date = date; item.updated_at = nowIso(); }
-    });
-  }
-
+  const { open, sheet } = useOpenItem();
   const [selected, setSelected] = useState(today);
   const selectedDay = days.includes(selected) ? selected : days[0];
   const weekEnd = endOfWeek(anchor, data.settings.week_start);
   const weekTasks = data.tasks.filter((task) => task.date && task.date >= start && task.date <= weekEnd);
   const weekDone = weekTasks.filter((task) => task.done).length;
-  const weekBills = data.bills.filter((bill) => bill.due_date >= start && bill.due_date <= weekEnd && !bill.paid_dates.includes(bill.due_date));
+  const weekBills = billsBetween(data.bills, start, weekEnd).filter((bill) => !bill.paid && !(bill.autopay && bill.due < today));
+  const allBills = billsBetween(data.bills, start, weekEnd);
   const billTotal = weekBills.reduce((sum, bill) => sum + bill.amount, 0);
   function dayItems(day: string) {
     return [
-      ...data.calendar_events.filter((event) => event.date === day).map((event) => ({ id: event.id, title: event.title, start: event.start, kind: "Event", tone: "sage" })),
-      ...data.appointments.filter((item) => item.date === day).map((item) => ({ id: item.id, title: item.title, start: item.start, kind: item.place || "Appointment", tone: "coral" })),
-      ...data.tasks.filter((task) => task.date === day).map((task) => ({ id: task.id, title: task.title, start: task.start, kind: "Task", tone: "gold" })),
-      ...data.bills.filter((bill) => bill.due_date === day).map((bill) => ({ id: bill.id, title: bill.name, start: null, kind: "Bill", tone: "orchid" })),
+      ...data.calendar_events.filter((event) => event.date === day).map((event) => ({ id: event.id, title: event.title, start: event.start, kind: "event" as const, tone: "sage", label: "Anytime" })),
+      ...data.appointments.filter((item) => item.date === day).map((item) => ({ id: item.id, title: item.title, start: item.start, kind: "appointment" as const, tone: "coral", label: "Anytime" })),
+      ...data.tasks.filter((task) => task.date === day).map((task) => ({ id: task.id, title: task.title, start: task.start, kind: "task" as const, tone: "gold", label: task.done ? "Done" : "Anytime" })),
+      ...allBills.filter((bill) => bill.due === day).map((bill) => ({ id: bill.id, title: bill.name, start: null, kind: "bill" as const, tone: "orchid", label: bill.paid ? "Paid" : "Bill due" })),
     ].sort((a, b) => (a.start ?? "99").localeCompare(b.start ?? "99"));
   }
 
@@ -219,8 +254,8 @@ export function PlannerWeekScreen() {
     <div className="hub-planner page-enter grid gap-3">
       <PageTitle kicker={`${formatShort(start)} – ${formatShort(weekEnd)}`} title="Planner" action={
         <div className="flex gap-2">
-          <button className="icon-btn" aria-label="Previous" onClick={() => setAnchor(addDays(start, -7))}>‹</button>
-          <button className="icon-btn" aria-label="Next" onClick={() => setAnchor(addDays(start, 7))}>›</button>
+          <button className="icon-btn" aria-label="Previous week" onClick={() => setAnchor(addDays(start, -7))}>‹</button>
+          <button className="icon-btn" aria-label="Next week" onClick={() => setAnchor(addDays(start, 7))}>›</button>
         </div>
       } />
       <PlannerNav current="/planner/week" />
@@ -250,7 +285,7 @@ export function PlannerWeekScreen() {
             <p className="k">Bills this week</p>
             {weekBills.length ? <span className="mini-badge gold">{weekBills.length} due</span> : null}
           </div>
-          <p className="v">${billTotal.toFixed(0)}</p>
+          <p className="v">{formatMoney(billTotal, data.settings.hide_amounts)}</p>
           <p className="text-xs text-[var(--ink-muted)]">{weekBills.length ? weekBills.map((bill) => bill.name).join(" · ") : "None due"}</p>
         </section>
       </div>
@@ -265,26 +300,29 @@ export function PlannerWeekScreen() {
               <span className="text-xs font-semibold text-[var(--ink-muted)]">{items.length} item{items.length === 1 ? "" : "s"}</span>
             </div>
             {items.map((item) => (
-              <button key={item.id} className="day-item w-full text-left" onClick={() => item.kind === "Task" ? setMoveId(item.id) : setSelected(day)}>
+              <button key={item.id} className="day-item w-full text-left" onClick={() => open(item.kind, item.id)}>
                 <span className={`dot ${item.tone}`} />
                 <span>{item.title}</span>
-                <span className="when">{item.start ? formatTime(item.start) : "Anytime"}</span>
+                <span className="when">{item.start ? formatTime(item.start) : item.label}</span>
               </button>
             ))}
-            {moveId && day === selectedDay ? <Button className="mt-2" variant="soft" onClick={() => {
-              const task = data.tasks.find((item) => item.id === moveId);
-              if (task) moveTask(task, selectedDay);
-              setMoveId(null);
-            }}>Place here</Button> : null}
+            {!items.length ? <p className="py-2 text-sm text-[var(--muted)]">Nothing planned.</p> : null}
           </section>
         );
       })}
-      <Card>
-        <h2 className="font-heading text-xl">Weekly goals</h2>
-        {data.goals.filter((goal) => goal.pinned).map((goal) => <p key={goal.id} className="mt-2 text-sm">{goal.title}: {goal.next_step}</p>)}
-      </Card>
+      {data.goals.some((goal) => goal.pinned) ? (
+        <Card>
+          <h2 className="font-heading text-xl">Pinned goals</h2>
+          {data.goals.filter((goal) => goal.pinned).map((goal) => <p key={goal.id} className="mt-2 text-sm"><b>{goal.title}</b>{goal.next_step ? ` · ${goal.next_step}` : ""}</p>)}
+        </Card>
+      ) : null}
+      {sheet}
     </div>
   );
+}
+
+function monthName(iso: string): string {
+  return new Date(`${iso.slice(0, 7)}-01T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 function openQuickAdd(date: string) {
@@ -294,7 +332,9 @@ function openQuickAdd(date: string) {
 export function PlannerMonthScreen() {
   const { data } = useLife();
   const { today } = useToday();
-  const [month, setMonth] = useState(startOfMonth(today));
+  const asked = useSearchParams().get("month") ?? "";
+  const [month, setMonth] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? `${asked}-01` : startOfMonth(today));
+  const { open, sheet } = useOpenItem();
   const [selected, setSelected] = useState(today);
   const [dayOpen, setDayOpen] = useState(false);
   const [editorDate, setEditorDate] = useState<string | null>(null);
@@ -304,21 +344,33 @@ export function PlannerMonthScreen() {
   const lead = data.settings.week_start === "monday" ? (new Date(`${first}T12:00:00Z`).getUTCDay() + 6) % 7 : new Date(`${first}T12:00:00Z`).getUTCDay();
   const count = daysInMonth(year, mon);
   const payday = nextPayday(data.settings, first);
+  const monthBills = billsBetween(data.bills, first < selected ? first : selected, selected > `${month.slice(0, 7)}-${count}` ? selected : `${month.slice(0, 7)}-${count}`);
 
   function marks(day: string) {
     const items = [
       data.calendar_events.some((event) => event.date === day),
       data.tasks.some((task) => task.date === day),
-      data.bills.some((bill) => bill.due_date === day),
+      data.appointments.some((item) => item.date === day),
+      monthBills.some((bill) => bill.due === day),
       payday === day,
       data.goals.some((goal) => goal.target_date === day),
     ].filter(Boolean).length;
     return items;
   }
 
-  const dayEvents = data.calendar_events.filter((event) => event.date === selected);
-  const dayTasks = data.tasks.filter((task) => task.date === selected);
-  const dayBills = data.bills.filter((bill) => bill.due_date === selected);
+  const dayRows = [
+    ...data.calendar_events.filter((event) => event.date === selected).map((event) => ({ kind: "event" as const, id: event.id, title: event.title, start: event.start, note: "" })),
+    ...data.appointments.filter((item) => item.date === selected).map((item) => ({ kind: "appointment" as const, id: item.id, title: item.title, start: item.start, note: "" })),
+    ...data.tasks.filter((task) => task.date === selected).map((task) => ({ kind: "task" as const, id: task.id, title: task.title, start: task.start, note: task.done ? "Done" : "" })),
+    ...monthBills.filter((bill) => bill.due === selected).map((bill) => ({ kind: "bill" as const, id: bill.id, title: bill.name, start: null, note: bill.paid ? "Paid" : "Bill due" })),
+  ].sort((a, b) => (a.start ?? "99").localeCompare(b.start ?? "99"));
+  const dayList = dayRows.map((item) => (
+    <button key={item.id} type="button" className="day-item w-full text-left" onClick={() => { setDayOpen(false); open(item.kind, item.id); }}>
+      <span className={`dot ${{ event: "sage", appointment: "coral", task: "gold", bill: "orchid" }[item.kind]}`} />
+      <span>{item.title}</span>
+      <span className="when">{item.note || formatTime(item.start)}</span>
+    </button>
+  ));
 
   function chooseDay(day: string) {
     setSelected(day);
@@ -333,7 +385,7 @@ export function PlannerMonthScreen() {
 
   return (
     <div className="month-planner">
-      <PageTitle title="Month" subtitle={month.slice(0, 7)} action={
+      <PageTitle title="Month" subtitle={monthName(month)} action={
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => setMonth(startOfMonth(addMonths(month, -1)))}>Previous</Button>
           <Button variant="ghost" onClick={() => setMonth(startOfMonth(addMonths(month, 1)))}>Next</Button>
@@ -368,9 +420,7 @@ export function PlannerMonthScreen() {
       </div>
       <Card className="mt-4">
         <h2 className="font-heading text-xl">{formatShort(selected)}</h2>
-        {dayEvents.map((event) => <p key={event.id} className="mt-2 text-sm">{event.title}</p>)}
-        {dayTasks.map((task) => <p key={task.id} className="mt-2 text-sm">{task.title}</p>)}
-        {dayBills.map((bill) => <p key={bill.id} className="mt-2 text-sm">Bill: {bill.name}</p>)}
+        {dayList}
         <p className="month-hint mt-2 text-sm text-[var(--muted)]">
           Tap a day to add something from{" "}
           <button type="button" className="month-hint-btn" onClick={() => addFromPlanner(selected || today)}>Planner</button>
@@ -382,55 +432,75 @@ export function PlannerMonthScreen() {
       {dayOpen ? (
         <Modal title={formatShort(selected)} open onClose={() => setDayOpen(false)}>
           <div className="grid gap-2">
-            {dayEvents.map((event) => <p key={event.id} className="text-sm">{event.title}</p>)}
-            {dayTasks.map((task) => <p key={task.id} className="text-sm">{task.title}</p>)}
-            {dayBills.map((bill) => <p key={bill.id} className="text-sm">Bill: {bill.name}</p>)}
-            {!dayEvents.length && !dayTasks.length && !dayBills.length ? <p className="text-sm text-[var(--muted)]">This day is open. Add something when you are ready.</p> : null}
+            {dayList}
+            {!dayRows.length ? <p className="text-sm text-[var(--muted)]">This day is open. Add something when you are ready.</p> : null}
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button onClick={() => addFromPlanner(selected)}>Planner</Button>
-              <Button variant="soft" onClick={() => { setDayOpen(false); openQuickAdd(selected); }}>Quick Add</Button>
+              <Button onClick={() => addFromPlanner(selected)}>Add task</Button>
+              <Button variant="soft" onClick={() => { setDayOpen(false); openQuickAdd(selected); }}>Add something else</Button>
             </div>
           </div>
         </Modal>
       ) : null}
+      {sheet}
       {editorDate ? <TaskEditor date={editorDate} onClose={() => setEditorDate(null)} /> : null}
     </div>
   );
 }
 
-function GoalCard({ goal }: { goal: Goal }) {
+function GoalCard({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
   const { data, update } = useLife();
-  const pct = goal.progress_mode === "milestones"
-    ? (data.milestones.filter((item) => item.goal_id === goal.id && item.done).length / Math.max(1, data.milestones.filter((item) => item.goal_id === goal.id).length)) * 100
+  const steps = data.milestones.filter((item) => item.goal_id === goal.id);
+  const pct = goal.progress_mode === "milestones" && steps.length
+    ? (steps.filter((item) => item.done).length / steps.length) * 100
     : goal.target_value ? (goal.progress_value / goal.target_value) * 100 : goal.progress_value;
+  const pinnedFull = !goal.pinned && data.goals.filter((row) => row.pinned).length >= 3;
   return (
     <Card>
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-heading text-xl">{goal.title}</h3>
-        <button className="text-sm text-[var(--brand)]" onClick={() => update((draft) => {
-          const item = draft.goals.find((row) => row.id === goal.id);
-          if (!item) return;
-          if (!item.pinned && draft.goals.filter((row) => row.pinned).length >= 3) {
-            alert("Unpin another goal first. Up to 3 can stay pinned.");
-            return;
-          }
-          item.pinned = !item.pinned;
-        })}>{goal.pinned ? "Unpin" : "Pin"}</button>
-      </div>
+      <h3 className="font-heading text-xl">{goal.title}</h3>
       <div className="mt-2"><Progress value={pct} /></div>
-      <p className="mt-2 text-sm">{Math.min(100, Math.round(pct))}%{pct >= 100 ? " · Done" : ""}</p>
-      <p className="text-sm text-[var(--muted)]">{goal.next_step || "No next step"} · {goal.target_date ?? "No date"}</p>
-      <div className="mt-3 flex gap-2">
-        <Button variant="soft" onClick={() => update((draft) => {
+      <p className="mt-2 text-sm">{Math.min(100, Math.round(pct))}%{pct >= 100 ? " · Done" : ""}{goal.target_date ? ` · by ${formatShort(goal.target_date)}` : ""}</p>
+      {goal.next_step ? <p className="text-sm text-[var(--muted)]">Next: {goal.next_step}</p> : null}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="soft" aria-label={`Edit ${goal.title}`} onClick={onEdit}>Edit</Button>
+        <Button variant="ghost" disabled={pinnedFull} aria-label={`${goal.pinned ? "Unpin" : "Pin"} ${goal.title}`} onClick={() => update((draft) => {
           const item = draft.goals.find((row) => row.id === goal.id);
-          if (item) item.progress_value = Math.min(item.target_value || 100, item.progress_value + 1);
-        })}>Update progress</Button>
-        <Button variant="ghost" onClick={() => update((draft) => {
-          draft.goals = draft.goals.filter((row) => row.id !== goal.id);
-          draft.milestones = draft.milestones.filter((row) => row.goal_id !== goal.id);
-        })}>Delete</Button>
+          if (item) item.pinned = !item.pinned;
+        })}>{goal.pinned ? "Unpin" : pinnedFull ? "3 already pinned" : "Pin"}</Button>
       </div>
     </Card>
+  );
+}
+
+function GoalSheet({ goal, horizon, start, end, onClose }: { goal?: Goal; horizon: Goal["horizon"]; start: string; end: string; onClose: () => void }) {
+  const { data, update } = useLife();
+  const steps = goal ? data.milestones.filter((item) => item.goal_id === goal.id).length : 0;
+  const byMilestones = goal?.progress_mode === "milestones" && steps > 0;
+  const percent = goal ? Math.round((goal.progress_value / (goal.target_value || 100)) * 100) : 0;
+  return (
+    <FormSheet
+      title={goal ? "Edit goal" : horizon === "year" ? "Add yearly goal" : "Add quarter goal"}
+      onClose={onClose}
+      start={goal ? { title: goal.title, next: goal.next_step, date: goal.target_date ?? "", progress: String(percent) } : { date: end }}
+      fields={[
+        { key: "title", label: "Goal", required: true },
+        { key: "next", label: "Next step (optional)" },
+        { key: "date", label: "By when (optional)", type: "date" },
+        ...(goal && !byMilestones ? [{ key: "progress", label: "How far along, in %", type: "number" as const, max: 100 }] : []),
+      ]}
+      onSave={(values) => update((draft) => {
+        const next = { title: values.title, next_step: values.next, target_date: values.date || null, updated_at: nowIso() };
+        const row = draft.goals.find((item) => item.id === goal?.id);
+        if (row) Object.assign(row, next, byMilestones ? {} : { progress_mode: "percent", progress_value: Number(values.progress || 0), target_value: 100 });
+        else draft.goals.unshift({ id: uid(), horizon, start, end, progress_mode: horizon === "quarter" ? "milestones" : "percent", progress_value: 0, target_value: 100, pinned: horizon === "quarter" && draft.goals.filter((item) => item.pinned).length < 3, icon: "flag", ...next });
+      })}
+      onDelete={goal ? () => update((draft) => {
+        draft.goals = draft.goals.filter((row) => row.id !== goal.id);
+        draft.milestones = draft.milestones.filter((row) => row.goal_id !== goal.id);
+      }) : undefined}
+      deleteLabel="Delete goal"
+    >
+      {byMilestones ? <p className="text-sm text-[var(--muted)]">Progress fills in as you tick its milestones.</p> : null}
+    </FormSheet>
   );
 }
 
@@ -445,14 +515,14 @@ export function PlannerQuarterScreen() {
   const goals = data.goals.filter((goal) => goal.horizon === "quarter" && goal.start <= quarter.end && goal.end >= quarter.start);
   const goalIds = new Set(goals.map((goal) => goal.id));
   const milestones = data.milestones.filter((item) => goalIds.has(item.goal_id));
+  const [editing, setEditing] = useState<Goal | "new" | null>(null);
+  const [milestoneOpen, setMilestoneOpen] = useState<Milestone | "new" | null>(null);
+  const milestone = milestoneOpen === "new" ? null : milestoneOpen;
   const months = [0, 1, 2].map((offset) => addMonths(quarter.start, offset).slice(0, 7));
   const keyDates = [
-    ...data.bills.filter((bill) => bill.due_date >= quarter.start && bill.due_date <= quarter.end).map((bill) => ({ id: bill.id, label: bill.name, date: bill.due_date })),
+    ...billsBetween(data.bills.filter((bill) => bill.repeat === "yearly" || bill.repeat === "none"), quarter.start, quarter.end).map((bill) => ({ id: bill.id, label: bill.name, date: bill.due })),
     ...data.credentials.filter((item) => item.expires && item.expires >= quarter.start && item.expires <= quarter.end).map((item) => ({ id: item.id, label: item.name, date: item.expires as string })),
   ].sort((a, b) => a.date.localeCompare(b.date));
-  const [title, setTitle] = useState("");
-  const [milestone, setMilestone] = useState("");
-
   return (
     <div>
       <PageTitle title={`Q${quarter.quarter} ${quarter.year}`} subtitle={`${formatShort(quarter.start)} – ${formatShort(quarter.end)}`} action={
@@ -462,74 +532,71 @@ export function PlannerQuarterScreen() {
         </div>
       } />
       <PlannerNav current="/planner/quarter" />
-      {!goals.length ? <Empty icon={Star} title="This quarter is ready for a goal ✨ Name one thing you want to grow." action={<Button onClick={() => document.getElementById("quarter-goal")?.focus()}>+ Add now</Button>} /> : <div className="grid gap-3 md:grid-cols-2">{goals.map((goal) => <GoalCard key={goal.id} goal={goal} />)}</div>}
-      <Card className="mt-4">
-        <h2 className="font-heading text-xl">Add quarter goal</h2>
-        <div className="mt-3 flex gap-2">
-          <input id="quarter-goal" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Goal title" />
-          <Button onClick={() => {
-            if (!title.trim()) return;
-            update((draft) => {
-              draft.goals.unshift({
-                id: uid(), title: title.trim(), horizon: "quarter", start: quarter.start, end: quarter.end, progress_mode: "milestones",
-                progress_value: 0, target_value: 100, pinned: draft.goals.filter((goal) => goal.pinned).length < 3, icon: "flag", next_step: "", target_date: quarter.end, updated_at: nowIso(),
-              });
-            });
-            setTitle("");
-          }}>Save</Button>
-        </div>
-      </Card>
+      {!goals.length ? <Empty icon={Star} title="This quarter is ready for a goal ✨ Name one thing you want to grow." action={<Button onClick={() => setEditing("new")}>+ Add now</Button>} /> : (
+        <>
+          <div className="grid gap-3 md:grid-cols-2">{goals.map((goal) => <GoalCard key={goal.id} goal={goal} onEdit={() => setEditing(goal)} />)}</div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={() => setEditing("new")}>+ Add goal</Button>
+            <Button variant="soft" onClick={() => setMilestoneOpen("new")}>+ Add milestone</Button>
+          </div>
+        </>
+      )}
       <div className="mt-4 grid gap-3 md:grid-cols-3">
         {months.map((month) => (
           <Card key={month}>
-            <h2 className="font-heading text-xl">{month}</h2>
+            <h2 className="font-heading text-xl">{monthName(month)}</h2>
             {milestones.filter((item) => (item.due ?? "").startsWith(month)).map((item) => (
-              <label key={item.id} className="mt-2 flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={item.done} onChange={() => update((draft) => {
+              <div key={item.id} className="plan-row">
+                <button type="button" role="checkbox" aria-checked={item.done} aria-label={`Mark ${item.title} done`} className="plan-check" onClick={() => update((draft) => {
                   const row = draft.milestones.find((entry) => entry.id === item.id);
-                  if (row) row.done = !row.done;
-                })} />
-                {item.title}
-              </label>
+                  if (row) { row.done = !row.done; row.updated_at = nowIso(); }
+                })}><span className={`check-circle ${item.done ? "done" : ""}`}>{item.done ? <Check size={14} /> : null}</span></button>
+                <button type="button" className="flex-1 py-2 text-left" aria-label={`Edit ${item.title}`} onClick={() => setMilestoneOpen(item)}>{item.title}{item.due ? <span className="block text-sm text-[var(--muted)]">{formatShort(item.due)}</span> : null}</button>
+              </div>
             ))}
             {!milestones.some((item) => (item.due ?? "").startsWith(month)) ? <p className="mt-2 text-sm text-[var(--muted)]">No milestones this month.</p> : null}
           </Card>
         ))}
       </div>
       <Card className="mt-4">
-        <h2 className="font-heading text-xl">Add milestone</h2>
-        <div className="mt-3 flex gap-2">
-          <input className={inputClass} value={milestone} onChange={(e) => setMilestone(e.target.value)} placeholder="Milestone title" />
-          <Button variant="soft" onClick={() => {
-            const goal = goals[0];
-            if (!goal || !milestone.trim()) return;
-            update((draft) => draft.milestones.push({ id: uid(), goal_id: goal.id, title: milestone.trim(), due: quarter.end, done: false, updated_at: nowIso() }));
-            setMilestone("");
-          }}>Add milestone</Button>
-        </div>
-        {milestones.filter((item) => item.due && (item.due < quarter.start || item.due > quarter.end)).map((item) => (
-          <p key={item.id} className="mt-2 text-sm text-[var(--muted)]">{item.title} is outside this quarter.</p>
-        ))}
-      </Card>
-      <Card className="mt-4">
         <h2 className="font-heading text-xl">Key dates</h2>
-        {keyDates.length ? keyDates.map((item) => <p key={item.id} className="mt-2 text-sm">{formatShort(item.date)} · {item.label}</p>) : <p className="mt-2 text-sm text-[var(--muted)]">No bills or renewals in this quarter.</p>}
+        {keyDates.length ? keyDates.map((item) => <p key={item.id} className="mt-2 text-sm">{formatShort(item.date)} · {item.label}</p>) : <p className="mt-2 text-sm text-[var(--muted)]">No one-time bills or renewals this quarter.</p>}
       </Card>
+      {editing ? <GoalSheet key={editing === "new" ? "new" : editing.id} goal={editing === "new" ? undefined : editing} horizon="quarter" start={quarter.start} end={quarter.end} onClose={() => setEditing(null)} /> : null}
+      {milestoneOpen ? (
+        <FormSheet
+          title={milestone ? "Edit milestone" : "Add milestone"}
+          onClose={() => setMilestoneOpen(null)}
+          start={milestone ? { title: milestone.title, goal: milestone.goal_id, due: milestone.due ?? "" } : { due: quarter.end }}
+          fields={[{ key: "title", label: "Milestone", required: true }, { key: "goal", label: "For which goal", type: "select", options: goals.map((goal) => ({ id: goal.id, label: goal.title })) }, { key: "due", label: "By when", type: "date", required: true }]}
+          onSave={(values) => update((draft) => {
+            const next = { title: values.title, goal_id: values.goal, due: values.due, updated_at: nowIso() };
+            const row = draft.milestones.find((item) => item.id === milestone?.id);
+            if (row) Object.assign(row, next);
+            else draft.milestones.push({ id: uid(), done: false, ...next });
+            const goal = draft.goals.find((item) => item.id === values.goal);
+            if (goal && goal.progress_mode !== "milestones") goal.progress_mode = "milestones";
+          })}
+          onDelete={milestone ? () => update((draft) => { draft.milestones = draft.milestones.filter((row) => row.id !== milestone.id); }) : undefined}
+          deleteLabel="Delete milestone"
+        />
+      ) : null}
     </div>
   );
 }
 
 export function PlannerYearScreen() {
-  const { data, update } = useLife();
+  const { data } = useLife();
   const { today } = useToday();
   const year = today.slice(0, 4);
-  const [title, setTitle] = useState("");
+  const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const goals = data.goals.filter((goal) => goal.horizon === "year");
   const done = data.tasks.filter((task) => task.done && (task.completed_at ?? "").startsWith(year)).length;
   const checkins = data.checkins.filter((item) => item.date.startsWith(year)).length;
   const highlights = [
-    ...data.bills.filter((bill) => bill.due_date.startsWith(year)).map((bill) => ({ id: bill.id, label: bill.name, date: bill.due_date })),
-    ...data.calendar_events.filter((event) => event.date.startsWith(year)).slice(0, 6).map((event) => ({ id: event.id, label: event.title, date: event.date })),
+    ...data.goals.flatMap((goal) => goal.target_date?.startsWith(year) && goal.target_date >= today ? [{ id: goal.id, label: goal.title, date: goal.target_date }] : []),
+    ...data.appointments.filter((item) => item.date.startsWith(year) && item.date >= today).slice(0, 6).map((item) => ({ id: item.id, label: item.title, date: item.date })),
+    ...data.calendar_events.filter((event) => event.date.startsWith(year) && event.date >= today).slice(0, 6).map((event) => ({ id: event.id, label: event.title, date: event.date })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
   return (
     <div>
@@ -539,40 +606,28 @@ export function PlannerYearScreen() {
         {Array.from({ length: 12 }, (_, i) => {
           const month = `${year}-${String(i + 1).padStart(2, "0")}`;
           const label = new Date(Date.UTC(Number(year), i, 1)).toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-          const count = data.calendar_events.filter((event) => event.date.startsWith(month)).length + data.tasks.filter((task) => (task.date ?? "").startsWith(month)).length;
+          const count = data.calendar_events.filter((event) => event.date.startsWith(month)).length + data.tasks.filter((task) => (task.date ?? "").startsWith(month)).length + data.appointments.filter((item) => item.date.startsWith(month)).length;
           return (
-            <Link key={label} href="/planner/month" className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 text-sm font-medium">
+            <Link key={label} href={`/planner/month?month=${month}`} className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3 text-sm font-medium">
               <span className="block">{label}</span>
-              <span className="text-xs text-[var(--muted)]">{count ? `${count} items` : "Open month"}</span>
+              <span className="text-xs text-[var(--muted)]">{count ? `${count} item${count === 1 ? "" : "s"}` : "Open"}</span>
             </Link>
           );
         })}
       </div>
-      {!goals.length ? <div className="mt-4"><Empty icon={Sparkles} title="This year is ready for a wish ✨ Add a yearly goal and watch it grow." action={<Button onClick={() => document.getElementById("year-goal")?.focus()}>+ Add now</Button>} /></div> : <div className="mt-4 grid gap-3 md:grid-cols-2">{goals.map((goal) => <GoalCard key={goal.id} goal={goal} />)}</div>}
+      {!goals.length ? <div className="mt-4"><Empty icon={Sparkles} title="This year is ready for a wish ✨ Add a yearly goal and watch it grow." action={<Button onClick={() => setEditing("new")}>+ Add now</Button>} /></div> : <div className="mt-4 grid gap-3 md:grid-cols-2">{goals.map((goal) => <GoalCard key={goal.id} goal={goal} onEdit={() => setEditing(goal)} />)}</div>}
+      {goals.length ? <Button className="mt-3" onClick={() => setEditing("new")}>+ Add yearly goal</Button> : null}
       <Card className="mt-4">
-        <h2 className="font-heading text-xl">Add yearly goal</h2>
-        <div className="mt-3 flex gap-2">
-          <input id="year-goal" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <Button onClick={() => {
-            if (!title.trim()) return;
-            update((draft) => draft.goals.unshift({
-              id: uid(), title: title.trim(), horizon: "year", start: `${year}-01-01`, end: `${year}-12-31`, progress_mode: "percent",
-              progress_value: 0, target_value: 100, pinned: false, icon: "flag", next_step: "", target_date: `${year}-12-31`, updated_at: nowIso(),
-            }));
-            setTitle("");
-          }}>Save</Button>
-        </div>
-      </Card>
-      <Card className="mt-4">
-        <h2 className="font-heading text-xl">Highlights</h2>
-        {highlights.length ? highlights.map((item) => <p key={item.id} className="mt-2 text-sm">{formatShort(item.date)} · {item.label}</p>) : <p className="mt-2 text-sm text-[var(--muted)]">No highlights yet.</p>}
+        <h2 className="font-heading text-xl">Coming up</h2>
+        {highlights.length ? highlights.map((item) => <p key={item.id} className="mt-2 text-sm">{formatShort(item.date)} · {item.label}</p>) : <p className="mt-2 text-sm text-[var(--muted)]">Nothing dated for the rest of this year.</p>}
       </Card>
       <Card className="mt-4">
         <h2 className="font-heading text-xl">Year review</h2>
-        <p className="mt-2 text-sm">Tasks done: {done || "No data yet"}</p>
-        <p className="text-sm">Check-ins logged: {checkins || "No data yet"}</p>
-        <p className="text-sm">Savings goals: {data.savings_goals.length ? data.savings_goals.map((goal) => `${goal.name} ${Math.round((goal.saved / Math.max(goal.target, 1)) * 100)}%`).join(", ") : "No data yet"}</p>
+        <p className="mt-2 text-sm">Tasks done: {done || "none yet"}</p>
+        <p className="text-sm">Check-ins logged: {checkins || "none yet"}</p>
+        <p className="text-sm">Savings goals: {data.savings_goals.length ? data.savings_goals.map((goal) => `${goal.name} ${Math.round((goal.saved / Math.max(goal.target, 1)) * 100)}%`).join(", ") : "none yet"}</p>
       </Card>
+      {editing ? <GoalSheet key={editing === "new" ? "new" : editing.id} goal={editing === "new" ? undefined : editing} horizon="year" start={`${year}-01-01`} end={`${year}-12-31`} onClose={() => setEditing(null)} /> : null}
     </div>
   );
 }

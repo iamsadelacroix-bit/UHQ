@@ -3,6 +3,7 @@
 import { Pencil, Sparkles, X, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 
 export const PageEditContext = createContext<{ editing: boolean; setEditing: (value: boolean | ((current: boolean) => boolean)) => void } | null>(null);
 
@@ -280,6 +281,27 @@ export function Celebrate({ show, text }: { show: boolean; text: string }) {
         <span className="spark spark-c" aria-hidden />
         {text}
       </div>
+    </div>
+  );
+}
+
+/** The row of pages inside a hub. The current one is always scrolled into view. */
+export function SegNav({ items, current }: { items: { id: string; label: string }[]; current: string }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const center = () => {
+      const box = row.current;
+      const active = box?.querySelector<HTMLElement>(".active");
+      if (box && active) box.scrollLeft += active.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - active.offsetWidth) / 2;
+    };
+    center();
+    void document.fonts?.ready.then(center);
+  }, [current]);
+  return (
+    <div ref={row} className="seg-tabs mb-4">
+      {items.map((item) => (
+        <Link key={item.id} href={item.id} aria-current={current === item.id ? "page" : undefined} className={`seg-tab ${current === item.id ? "active" : ""}`}>{item.label}</Link>
+      ))}
     </div>
   );
 }
