@@ -88,8 +88,11 @@ export async function applyPatch(supabase: SupabaseClient, userId: string, patch
   for (const table of DELETE_ORDER) {
     const ids = patch.deletes[table] ?? [];
     if (!ids.length) continue;
-    const deleted = await supabase.from(table).delete().eq("user_id", userId).in("id", ids);
-    if (deleted.error) throw deleted.error;
+    // The ids travel in the address, which has a length limit.
+    for (let i = 0; i < ids.length; i += 100) {
+      const deleted = await supabase.from(table).delete().eq("user_id", userId).in("id", ids.slice(i, i + 100));
+      if (deleted.error) throw deleted.error;
+    }
   }
 
   for (const table of UPSERT_ORDER) {

@@ -42,7 +42,7 @@ export function normalizeLifeData(input: LifeData): LifeData {
   data.settings = { ...emptyData().settings, ...input.settings, prefs: mergePrefs(input.settings?.prefs) };
   data.settings.setup_step = asNumber(data.settings.setup_step);
   data.settings.water_goal = asNumber(data.settings.water_goal, 8);
-  data.settings.buffer = asNumber(data.settings.buffer, 50);
+  data.settings.buffer = asNumber(data.settings.buffer);
   data.settings.payday_weekday = asNumberOrNull(data.settings.payday_weekday);
   data.settings.expected_pay = asNumberOrNull(data.settings.expected_pay);
   data.settings.planned_savings = asNumber(data.settings.planned_savings);

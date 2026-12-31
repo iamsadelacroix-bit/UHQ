@@ -228,3 +228,14 @@ export function timesOverlap(
   const be = timeToMinutes(bEnd) ?? bs + 60;
   return as < be && bs < ae;
 }
+
+/** The next time a day of the month comes around. The 31st becomes the last day of a shorter month. */
+export function nextMonthDay(day: number, today: string): string {
+  const on = (month: string) => {
+    const [year, number] = month.split("-").map(Number);
+    return `${month.slice(0, 7)}-${String(Math.min(day, daysInMonth(year, number))).padStart(2, "0")}`;
+  };
+  const first = `${today.slice(0, 7)}-01`;
+  const here = on(first);
+  return here >= today ? here : on(addMonths(first, 1));
+}

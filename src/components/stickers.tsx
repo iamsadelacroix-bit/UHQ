@@ -115,7 +115,7 @@ export function StickerLayer({ pageId, editing }: { pageId: string; editing: boo
         <div
           key={sticker.id}
           className={`absolute drop-shadow-[0_6px_10px_rgba(40,30,20,0.12)] ${editing ? "pointer-events-auto cursor-grab" : "pointer-events-none"}`}
-          style={{ left: legacy ? sticker.x : `${sticker.x}%`, top: legacy ? sticker.y : `${sticker.y}%`, width: sticker.size, height: sticker.size, transform: `rotate(${sticker.rotation}deg)` }}
+          style={{ left: legacy ? sticker.x : `${sticker.x}%`, top: legacy ? sticker.y : `${sticker.y}%`, width: sticker.size, height: sticker.size, transform: `rotate(${sticker.rotation}deg)`, touchAction: editing ? "none" : undefined }}
           onPointerDown={(event) => {
             if (!editing) return;
             drag.current = { id: sticker.id };
@@ -130,7 +130,7 @@ export function StickerLayer({ pageId, editing }: { pageId: string; editing: boo
         >
           <StickerArt kind={sticker.kind} image={sticker.image} />
           {editing ? (
-            <div className="absolute -bottom-8 left-0 flex gap-1">
+            <div className={`absolute -bottom-8 flex gap-1 ${sticker.x > 50 ? "right-0" : "left-0"}`}>
               <button className="rounded-full bg-[var(--surface)] px-2 text-xs" aria-label="Make sticker smaller" onClick={() => patch(sticker.id, (item) => { item.size = Math.max(28, item.size - 8); })}>−</button>
               <button className="rounded-full bg-[var(--surface)] px-2 text-xs" aria-label="Make sticker larger" onClick={() => patch(sticker.id, (item) => { item.size = Math.min(140, item.size + 8); })}>+</button>
               <button className="rounded-full bg-[var(--surface)] px-2 text-xs" aria-label="Rotate sticker" onClick={() => patch(sticker.id, (item) => { item.rotation = (item.rotation + 15) % 360; })}>↻</button>
@@ -145,8 +145,9 @@ export function StickerLayer({ pageId, editing }: { pageId: string; editing: boo
 }
 
 export function StickerTray({ pageId }: { pageId: string }) {
-  const { update } = useLife();
+  const { data, update } = useLife();
   const [open, setOpen] = useState(false);
+  const placed = data.stickers.filter((item) => item.page_id === pageId);
 
   function add(kind: string, image = "") {
     update((draft) => {
@@ -195,7 +196,7 @@ export function StickerTray({ pageId }: { pageId: string }) {
     <div className="mb-3">
       <div className="flex flex-wrap gap-3">
         <button className="tap text-sm font-medium text-[var(--brand)]" onClick={() => setOpen((value) => !value)}>{open ? "Hide stickers" : "Add stickers"}</button>
-        <button className="tap text-sm font-medium text-[var(--brand)]" onClick={() => {
+        {placed.length ? null : <button className="tap text-sm font-medium text-[var(--brand)]" onClick={() => {
           const spots = [
             { kind: "bow", x: 78, y: 8, rotation: 14 },
             { kind: "star", x: 86, y: 22, rotation: 12 },
@@ -208,8 +209,24 @@ export function StickerTray({ pageId }: { pageId: string }) {
               draft.stickers.push({ id: uid(), page_id: pageId, kind: spot.kind, image: "", x: spot.x, y: spot.y, size: 46, rotation: spot.rotation, updated_at: nowIso() });
             }
           });
-        }}>Suggested placements</button>
+        }}>Suggested placements</button>}
       </div>
+      {placed.length ? (
+        <div className="mt-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold">On this page. Tap one to take it off.</p>
+            <button type="button" className="tap shrink-0 text-sm font-semibold text-[var(--danger)]" onClick={() => update((draft) => { draft.stickers = draft.stickers.filter((item) => item.page_id !== pageId); })}>Remove all</button>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {placed.map((item) => (
+              <button key={item.id} type="button" className="press relative h-12 w-12 rounded-2xl bg-[var(--surface)] p-1" aria-label={`Take off ${item.kind} sticker`} onClick={() => update((draft) => { draft.stickers = draft.stickers.filter((row) => row.id !== item.id); })}>
+                <StickerArt kind={item.kind} image={item.image} />
+                <span className="sticker-x" aria-hidden>×</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {open ? (
         <div className="mt-2 grid grid-cols-6 gap-2 sm:grid-cols-9">
           {STICKER_KINDS.map((kind) => (

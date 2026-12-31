@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@/components/analytics";
 import { ClockProvider } from "@/lib/clock";
+import { CalendarRefresh } from "@/lib/use-calendars";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
 
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StoreProvider>
           <ClockProvider>
             <Analytics />
+            <CalendarRefresh />
             {children}
           </ClockProvider>
         </StoreProvider>

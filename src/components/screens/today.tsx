@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, ChevronRight, Coffee, Droplet, Pencil, Sparkles, Sun, Wallet } from "lucide-react";
+import { Check, ChevronRight, Coffee, Droplet, Pencil, Sparkles, Sun, Wallet, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { addDays, formatClock, formatShort, formatTime, greeting, minutesUntil, nowTime, timeToMinutes, todayISO } from "@/lib/dates";
 import { useClock } from "@/lib/clock";
@@ -20,7 +20,8 @@ import { DaySheet } from "../day-sheet";
 import { HabitTiles } from "../habits";
 import { PhotoLog } from "../photo-log";
 import { SpendSetupForm } from "../spend-setup";
-import { StickerLayer } from "../stickers";
+import { EditPanel } from "../edit-panel";
+import { StickerLayer, StickerTray } from "../stickers";
 import { Button, Field, Modal, inputClass } from "../ui";
 
 const MOODS = [
@@ -571,7 +572,7 @@ export function TodayScreen() {
           <p className="screen-kicker">{kicker(today, formatClock(now, zone), midnight)}</p>
           <div className="header-actions">
             <Link href="/coach" className="icon-btn accent" aria-label="AI Coach"><Sparkles size={18} />{data.briefings.some((item) => !item.read_at) ? <span className="notif-dot" /> : null}</Link>
-            <button className="icon-btn" aria-label={editing ? "Done" : "Edit layout"} onClick={() => setEditing((value) => !value)}><Pencil size={16} /></button>
+            <button className="icon-btn" aria-label={editing ? "Stop editing" : "Edit layout"} onClick={() => setEditing((value) => !value)}>{editing ? <X size={16} /> : <Pencil size={16} />}</button>
           </div>
         </div>
         {midnight ? <div className="mn-bigclock num">{formatClock(now, zone).replace(" AM", "").replace(" PM", "")}</div> : null}
@@ -602,7 +603,7 @@ export function TodayScreen() {
             <h1 className="desk-greeting">{greeting(now, zone)}, {name}</h1>
             <p className="today-brief">{brief}</p>
           </div>
-          <button className="pill-btn" onClick={() => setEditing((value) => !value)}>{editing ? "Done" : "Edit layout"}</button>
+          <button className="pill-btn" onClick={() => setEditing((value) => !value)}>{editing ? "Stop editing" : "Edit layout"}</button>
         </header>
         <div className="desk-grid">
           <div className="desk-col">
@@ -659,10 +660,15 @@ export function TodayScreen() {
         <div className="mt-4 grid gap-4"><HabitTiles onUndo={showUndo} />{visionBanner}</div>
       </div> : null}
 
-      {editing ? <p className="mt-3 text-sm text-[var(--ink-muted)]">Drag stickers after adding them from a hub page. Today keeps the live dashboard in place.</p> : null}
+      {editing ? (
+        <EditPanel title="Today" onDone={() => setEditing(false)}>
+          <p className="text-sm text-[var(--ink-muted)]">Drag stickers where you want them. Your dashboard stays in place.</p>
+          <StickerTray pageId="today" />
+        </EditPanel>
+      ) : null}
       {undo ? <div className="lhq-toast" role="status"><span>{undo.label}</span><button type="button" onClick={() => { undo.restore(); setUndo(null); }}>Undo</button></div> : toast ? <div className="lhq-toast" role="status">{toast}</div> : null}
       <DaySheet open={dayOpen} onClose={() => setDayOpen(false)} date={today} schedule={schedule} onToggleTask={toggleTask} />
-      <Modal title="Connect your calendar" open={calendarOpen} onClose={() => setCalendarOpen(false)}><CalendarConnect guide /></Modal>
+      <Modal title="Connect your calendar" open={calendarOpen} onClose={() => setCalendarOpen(false)}><CalendarConnect /></Modal>
       <Modal title="What can I spend each day?" open={planOpen} onClose={() => setPlanOpen(false)}><SpendSetupForm onDone={() => { setPlanOpen(false); setToast("Your daily amount is ready"); }} /></Modal>
       <Modal title={editingMeal ? "Edit meal" : "Log a meal"} open={mealOpen} onClose={() => setMealOpen(false)}>
         <div className="grid gap-3">

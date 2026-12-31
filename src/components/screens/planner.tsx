@@ -23,6 +23,7 @@ import { rememberEdit, useLife } from "@/lib/store";
 import { toggleTask } from "@/lib/tasks";
 import type { CalendarEvent, Goal, Milestone, Task } from "@/lib/types";
 import { CalendarDays, Check, Sparkles, Star } from "lucide-react";
+import { CalendarCard } from "../calendar-connect";
 import { ConfirmButton, FormSheet } from "../form-sheet";
 import { Button, Card, Empty, Field, Modal, PageTitle, Progress, SegNav, inputClass } from "../ui";
 
@@ -35,7 +36,7 @@ const VIEWS = [
 ];
 
 export function PlannerNav({ current }: { current: string }) {
-  return <SegNav items={VIEWS} current={current} />;
+  return <><SegNav items={VIEWS} current={current} /><CalendarCard /></>;
 }
 
 export function TaskEditor({ task, date: initialDate, onClose }: { task?: Task | null; date?: string; onClose: () => void }) {
@@ -97,6 +98,17 @@ export function TaskEditor({ task, date: initialDate, onClose }: { task?: Task |
 
 function EventEditor({ event, onClose }: { event: CalendarEvent; onClose: () => void }) {
   const { update } = useLife();
+  if (event.source === "ical") {
+    return (
+      <Modal title={event.title} open onClose={onClose}>
+        <div className="grid gap-2">
+          <p>{formatWeekday(event.date)}, {formatShort(event.date)}{event.start ? ` · ${formatTime(event.start)}${event.end ? ` – ${formatTime(event.end)}` : ""}` : " · All day"}</p>
+          {event.location ? <p className="text-sm">{event.location}</p> : null}
+          <p className="text-sm text-[var(--muted)]">This comes from your linked calendar. Change it there and it will update here.</p>
+        </div>
+      </Modal>
+    );
+  }
   return (
     <FormSheet
       title="Edit event"

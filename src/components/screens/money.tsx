@@ -6,8 +6,9 @@ import { addDays, diffDays, formatShort } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { dedupeImport, guessMapping, mapRows, parseCsv, type CsvMapping } from "@/lib/csv";
 import { nowIso, uid } from "@/lib/ids";
-import { bankDataStale, billsDueBefore, budgetPeriod, formatMoney, latestBankDate, nextPayday, payBill, safeToSpend, spentInRange, undoPayment, unpaidBills } from "@/lib/money";
+import { bankDataStale, billsDueBefore, budgetPeriod, formatMoney, latestBankDate, payBill, safeToSpend, spentInRange, undoPayment, unpaidBills } from "@/lib/money";
 import { BankConnect } from "@/components/bank-connect";
+import { PaydayPlan } from "@/components/payday-plan";
 import { SpendSetupForm } from "@/components/spend-setup";
 import { useLife } from "@/lib/store";
 import type { Account, Bill, Debt, SavingsGoal, Subscription } from "@/lib/types";
@@ -33,7 +34,6 @@ export function MoneyOverviewScreen() {
   const { today } = useToday();
   const hide = data.settings.hide_amounts;
   const spend = safeToSpend(data, today);
-  const payday = nextPayday(data.settings, today);
   const asOf = latestBankDate(data.accounts);
   const [showFormula, setShowFormula] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
@@ -50,11 +50,17 @@ export function MoneyOverviewScreen() {
         <Empty title="Your money space is ready ✨ Add an account or import a statement to see what is safe to spend." action={<Button onClick={() => setAdding(true)}>+ Add now</Button>} />
         <div className="mt-3"><BankConnect /></div>
         {adding ? <AccountSheet onClose={() => setAdding(false)} /> : null}
-        {!data.settings.payday_cadence ? <Card className="mt-3 grid gap-3"><h2 className="font-heading text-xl">What can I spend each day?</h2><SpendSetupForm /></Card> : null}
+        {data.settings.payday_cadence ? <div className="mt-3"><PaydayPlan /></div> : <Card className="mt-3 grid gap-3"><h2 className="font-heading text-xl">What can I spend each day?</h2><SpendSetupForm /></Card>}
       </div>
     );
   }
 
+  const taken = [
+    spend.bills ? `${formatMoney(spend.bills, hide)} bills` : "",
+    spend.debtMins ? `${formatMoney(spend.debtMins, hide)} debt payments` : "",
+    spend.savings ? `${formatMoney(spend.savings, hide)} savings` : "",
+    spend.buffer ? `${formatMoney(spend.buffer, hide)} kept back` : "",
+  ].filter(Boolean);
   const checking = data.accounts.find((account) => account.type === "checking");
   const weekBills = billsDueBefore(data.bills, today, addDays(today, 8));
   const weekBillTotal = weekBills.reduce((sum, bill) => sum + bill.amount, 0);
@@ -70,15 +76,16 @@ export function MoneyOverviewScreen() {
       <section className="money-hero">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-bold tracking-[0.12em]">SAFE TO SPEND TODAY</p>
-          <button className="hero-pill" onClick={() => setShowFormula(!showFormula)}>{payday ? `Payday ${formatShort(payday)}` : "How this is calculated"}</button>
+          <button className="hero-pill" onClick={() => setShowFormula(!showFormula)}>How it works</button>
         </div>
         {spend.amount == null ? <div className="mt-3"><p>Balance only until payday is set: {formatMoney(spend.checking, hide)}.</p><div className="mt-3"><SpendSetupForm /></div></div>
           : spend.overBy ? <p className="amt">$0, over plan by {formatMoney(spend.overBy, hide)}</p>
           : <div className="money-amt-row"><p className="amt">{formatMoney(spend.amount, hide)}</p>{checking ? <p className="text-sm font-semibold">Checking {formatMoney(checking.balance, hide)}</p> : null}</div>}
-        <p className="text-sm">After {formatMoney(spend.bills, hide)} bills, {formatMoney(spend.savings, hide)} savings & {formatMoney(spend.buffer, hide)} buffer</p>
+        {spend.payday ? <p className="text-sm">{taken.length ? `After ${taken.join(", ")}, until` : "Until"} payday {formatShort(spend.payday)}</p> : null}
         <div className="bar-track mt-3"><div className="bar-fill" style={{ width: `${Math.min(100, Math.max(8, ((spend.amount ?? 0) / Math.max(1, spend.checking)) * 100))}%` }} /></div>
-        {showFormula ? <p className="mt-3 text-sm">{spend.formula}. Checking {formatMoney(spend.checking, hide)}, bills {formatMoney(spend.bills, hide)}, savings {formatMoney(spend.savings, hide)}, debt minimums {formatMoney(spend.debtMins, hide)}, buffer {formatMoney(spend.buffer, hide)}, days {spend.days ?? "—"}.</p> : null}
+        {showFormula ? <p className="mt-3 text-sm">{spend.formula}. Checking {formatMoney(spend.checking, hide)}, bills {formatMoney(spend.bills, hide)}, savings {formatMoney(spend.savings, hide)}, debt minimums {formatMoney(spend.debtMins, hide)}, kept back {formatMoney(spend.buffer, hide)}, days {spend.days ?? "—"}.</p> : null}
       </section>
+      {spend.payday ? <PaydayPlan /> : null}
       <section className="stat-card">
         <div className="flex items-center justify-between">
           <h2 className="font-heading text-xl">Weekly budget</h2>

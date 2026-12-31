@@ -1,30 +1,22 @@
-import { addMonths, daysInMonth, weekdayIndex } from "./dates";
+import { nextMonthDay } from "./dates";
 import { nowIso, uid } from "./ids";
-import { parseAmount, safeToSpend, type SafeToSpend } from "./money";
+import { parseAmount, safeToSpend, savePayday, type SafeToSpend } from "./money";
 import type { LifeData, Settings } from "./types";
 
 export interface SpendSetup {
   cadence: NonNullable<Settings["payday_cadence"]>;
   payday: string;
+  /** For twice a month. */
+  days?: [number, number];
   /** What is in checking now. Left out when an account is already there. */
   balance?: string;
   bills: { name: string; amount: string; day: string }[];
 }
 
-/** The next time a day of the month comes around. The 31st becomes the last day of a shorter month. */
-export function nextMonthDay(day: number, today: string): string {
-  const on = (month: string) => {
-    const [year, number] = month.split("-").map(Number);
-    return `${month.slice(0, 7)}-${String(Math.min(day, daysInMonth(year, number))).padStart(2, "0")}`;
-  };
-  const first = `${today.slice(0, 7)}-01`;
-  const here = on(first);
-  return here >= today ? here : on(addMonths(first, 1));
-}
-
 /** What is still missing, in plain words, or "" when it can be saved. */
 export function setupProblem(input: SpendSetup): string {
   if (input.cadence !== "semimonthly" && !input.payday) return "Pick your next payday.";
+  if (input.cadence === "semimonthly" && input.days && input.days[0] === input.days[1]) return "Pick two different paydays.";
   if (input.balance !== undefined && !/^-?\$?[\d,]*\.?\d+$/.test(input.balance.trim())) return "Type what is in your checking account, like 850.";
   for (const bill of input.bills) {
     if (!bill.name.trim() && !bill.amount.trim() && !bill.day.trim()) continue;
@@ -39,11 +31,7 @@ export function setupProblem(input: SpendSetup): string {
 
 export function applySpendSetup(draft: LifeData, input: SpendSetup, today: string) {
   const stamp = nowIso();
-  draft.settings.payday_cadence = input.cadence;
-  if (input.cadence !== "semimonthly") {
-    draft.settings.payday_anchor = input.payday;
-    draft.settings.payday_weekday = weekdayIndex(input.payday);
-  }
+  savePayday(draft, input);
   if (input.balance !== undefined) {
     draft.accounts.push({ id: uid(), name: "Checking", type: "checking", balance: Number(input.balance.replace(/[$,\s]/g, "")), as_of: today, institution: "", plaid_item_id: null, plaid_account_id: null, updated_at: stamp });
   }

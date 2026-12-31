@@ -6,9 +6,9 @@ import { posthogConfigured, readAnalyticsConsent } from "@/lib/analytics";
 import { setAnalyticsConsent } from "@/components/analytics";
 import { buildBackup, moneyCsv, parseBackup, trackersCsv } from "@/lib/backup";
 import { useLife } from "@/lib/store";
-import { weekdayIndex } from "@/lib/dates";
 import { pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/push";
 import { CalendarConnect } from "../calendar-connect";
+import { PaydayPlan } from "../payday-plan";
 import { ConfirmButton } from "../form-sheet";
 import { Button, Card, Field, PageTitle, inputClass } from "../ui";
 import { LegalLinks } from "../legal-links";
@@ -119,27 +119,12 @@ export function SettingsScreen() {
         </Field>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={settings.hide_amounts} onChange={(e) => update((draft) => { draft.settings.hide_amounts = e.target.checked; })} /> Hide money amounts</label>
         <NumberSetting label={`Water goal (${settings.water_unit} a day)`} value={settings.water_goal} min={1} onSave={(value) => update((draft) => { draft.settings.water_goal = value; })} />
-        <NumberSetting label="Money to always keep back ($)" value={settings.buffer} min={0} onSave={(value) => update((draft) => { draft.settings.buffer = value; })} />
-        <Field label="How often you are paid">
-          <select className={inputClass} value={settings.payday_cadence ?? ""} onChange={(e) => update((draft) => { draft.settings.payday_cadence = (e.target.value || null) as typeof settings.payday_cadence; })}>
-            <option value="">Not set</option>
-            <option value="weekly">Weekly</option>
-            <option value="biweekly">Every two weeks</option>
-            <option value="semimonthly">Twice a month</option>
-            <option value="monthly">Monthly</option>
-          </select>
-        </Field>
-        {settings.payday_cadence && settings.payday_cadence !== "semimonthly" ? (
-          <Field label="Next payday"><input className={inputClass} type="date" value={settings.payday_anchor ?? ""} onChange={(e) => update((draft) => {
-            if (!e.target.value) return;
-            draft.settings.payday_anchor = e.target.value;
-            draft.settings.payday_weekday = weekdayIndex(e.target.value);
-          })} /></Field>
-        ) : null}
       </Card>
 
+      <PaydayPlan />
+
       <Card className="grid gap-3">
-        <h2 className="font-heading text-xl">Calendar and mail</h2>
+        <h2 className="font-heading text-xl">Your calendars</h2>
         <CalendarConnect />
       </Card>
 

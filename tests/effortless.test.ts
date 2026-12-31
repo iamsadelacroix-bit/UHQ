@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { emptyData } from "../src/lib/empty";
 import { safeToSpend } from "../src/lib/money";
-import { applySpendSetup, nextMonthDay, previewSpend, setupProblem, type SpendSetup } from "../src/lib/spend-setup";
+import { nextMonthDay } from "../src/lib/dates";
+import { applySpendSetup, previewSpend, setupProblem, type SpendSetup } from "../src/lib/spend-setup";
 import { applyPack, STARTER_PACKS } from "../src/lib/starter-packs";
 import { cleanStatements, draftStatements } from "../src/lib/vision";
 

@@ -109,7 +109,7 @@ test("today, planner, wellness, money, and hubs stay interactive", async ({ page
   await expect(page.getByRole("heading", { name: "Meals & hydration" })).toBeVisible();
 
   await page.goto("/money");
-  await page.getByRole("button", { name: /Payday|How this is calculated/ }).click();
+  await page.getByRole("button", { name: "How it works" }).click();
   await page.getByRole("link", { name: "Budget" }).click();
   await expect(page).toHaveURL(/\/money\/budget/);
   await expect(page.getByRole("heading", { name: "Weekly budget" })).toBeVisible();

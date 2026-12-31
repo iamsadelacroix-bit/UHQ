@@ -539,6 +539,11 @@ export interface CoachPrefs {
   visionConsent?: boolean;
 }
 
+export interface CalendarLink {
+  url: string;
+  name: string;
+}
+
 export interface Prefs {
   design: DesignSettings;
   hubs: Record<string, HubLook>;
@@ -561,7 +566,13 @@ export interface Prefs {
   resets?: { care?: string; home?: string };
   /** The vision picture or statement shown at the bottom of Today. */
   visionPin?: string;
-  /** Today's setup cards the person put away. */
+  /** Calendars that are followed by link. */
+  calendars?: CalendarLink[];
+  /** The two days of the month for people paid twice a month. 31 means the last day. */
+  paydayDays?: [number, number];
+  /** Set once the person picks how much to keep back, so an old built-in amount is never counted. */
+  keepBackSet?: boolean;
+  /** Setup cards the person put away. */
   hiddenCards?: string[];
 }
 

@@ -12,7 +12,7 @@ export function emptySettings(): Settings {
     setup_step: 0,
     water_goal: 8,
     water_unit: "glasses",
-    buffer: 50,
+    buffer: 0,
     hide_amounts: false,
     install_hint_dismissed: false,
     morning_time: "09:00",

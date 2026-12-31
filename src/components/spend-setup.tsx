@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useClock } from "@/lib/clock";
 import { formatShort, todayISO } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, paydayDays } from "@/lib/money";
 import { applySpendSetup, previewSpend, setupProblem, type SpendSetup } from "@/lib/spend-setup";
 import { useLife } from "@/lib/store";
+import { PaydayFields, type PaydayValue } from "./payday-plan";
 import { Button, Field, inputClass } from "./ui";
 
 const BLANK = { name: "", amount: "", day: "" };
@@ -16,12 +17,11 @@ export function SpendSetupForm({ onDone }: { onDone?: () => void }) {
   const { now, zone } = useClock();
   const today = todayISO(now, zone);
   const hasChecking = data.accounts.some((account) => account.type === "checking");
-  const [cadence, setCadence] = useState<SpendSetup["cadence"]>("biweekly");
-  const [payday, setPayday] = useState("");
+  const [when, setWhen] = useState<PaydayValue>({ cadence: data.settings.payday_cadence ?? "biweekly", payday: "", days: paydayDays(data.settings) });
   const [balance, setBalance] = useState("");
   const [bills, setBills] = useState([BLANK]);
   const [problem, setProblem] = useState("");
-  const input: SpendSetup = { cadence, payday, bills, ...(hasChecking ? {} : { balance }) };
+  const input: SpendSetup = { cadence: when.cadence || "biweekly", payday: when.payday, days: when.days, bills, ...(hasChecking ? {} : { balance }) };
   const result = previewSpend(data, input, today);
 
   const change = (index: number, patch: Partial<typeof BLANK>) => { setProblem(""); setBills(bills.map((bill, at) => at === index ? { ...bill, ...patch } : bill)); };
@@ -34,15 +34,7 @@ export function SpendSetupForm({ onDone }: { onDone?: () => void }) {
       update((draft) => applySpendSetup(draft, input, today));
       onDone?.();
     }}>
-      <Field label="How often are you paid?">
-        <select className={inputClass} value={cadence} onChange={(event) => setCadence(event.target.value as SpendSetup["cadence"])}>
-          <option value="weekly">Weekly</option>
-          <option value="biweekly">Every two weeks</option>
-          <option value="semimonthly">Twice a month (15th and last day)</option>
-          <option value="monthly">Monthly</option>
-        </select>
-      </Field>
-      {cadence === "semimonthly" ? null : <Field label="Next payday"><input className={inputClass} type="date" min={today} value={payday} onChange={(event) => { setProblem(""); setPayday(event.target.value); }} /></Field>}
+      <PaydayFields value={when} onChange={(next) => { setProblem(""); setWhen(next); }} />
       {hasChecking ? null : <Field label="In checking right now"><input className={inputClass} inputMode="decimal" placeholder="850" value={balance} onChange={(event) => { setProblem(""); setBalance(event.target.value); }} /></Field>}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium text-[var(--muted)]">{data.bills.length ? "Any other monthly bills?" : "Bills you pay every month"}</legend>

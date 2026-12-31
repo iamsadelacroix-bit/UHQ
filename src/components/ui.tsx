@@ -235,8 +235,8 @@ export function PageTitle({ title, subtitle, action, kicker }: { title: string; 
         <div className="header-actions">
           {action}
           {edit ? (
-            <button className="icon-btn" aria-label={edit.editing ? "Done" : "Edit layout"} onClick={() => edit.setEditing((value) => !value)}>
-              <Pencil size={16} />
+            <button className="icon-btn" aria-label={edit.editing ? "Stop editing" : "Edit layout"} onClick={() => edit.setEditing((value) => !value)}>
+              {edit.editing ? <X size={16} /> : <Pencil size={16} />}
             </button>
           ) : null}
         </div>

@@ -1,4 +1,4 @@
-import { addDays, addMonths, diffDays, todayISO, weekdayIndex } from "./dates";
+import { addDays, addMonths, diffDays, nextMonthDay, todayISO, weekdayIndex } from "./dates";
 import { nowIso } from "./ids";
 import type { Account, Bill, Debt, LifeData, Settings, Transaction } from "./types";
 
@@ -26,24 +26,30 @@ export function bankDataStale(accounts: Account[], today = todayISO()): boolean 
   return diffDays(latest, today) > 3;
 }
 
+export function paydayDays(settings: Settings): [number, number] {
+  return settings.prefs?.paydayDays ?? [15, 31];
+}
+
+/** What to leave in checking. Older accounts were given $50 without being asked, so that only counts once it is picked. */
+export function keepBack(settings: Settings): number {
+  return settings.buffer === 50 && !settings.prefs?.keepBackSet ? 0 : settings.buffer;
+}
+
+export function savePayday(draft: LifeData, input: { cadence: Settings["payday_cadence"]; payday: string; days?: [number, number] }) {
+  draft.settings.payday_cadence = input.cadence;
+  if (input.cadence === "semimonthly") {
+    if (input.days) draft.settings.prefs.paydayDays = input.days;
+  } else if (input.cadence && input.payday) {
+    draft.settings.payday_anchor = input.payday;
+    draft.settings.payday_weekday = weekdayIndex(input.payday);
+  }
+}
+
 export function nextPayday(settings: Settings, today = todayISO()): string | null {
   if (!settings.payday_cadence) return null;
-  if (settings.payday_cadence === "monthly") {
-    const day = settings.payday_anchor ? Number(settings.payday_anchor.slice(8, 10)) : 1;
-    const year = Number(today.slice(0, 4));
-    const month = Number(today.slice(5, 7));
-    const candidate = `${today.slice(0, 7)}-${String(Math.min(day, 28)).padStart(2, "0")}`;
-    if (candidate >= today) return candidate;
-    const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
-    return `${next}-${String(Math.min(day, 28)).padStart(2, "0")}`;
-  }
+  if (settings.payday_cadence === "monthly") return nextMonthDay(settings.payday_anchor ? Number(settings.payday_anchor.slice(8, 10)) : 1, today);
   if (settings.payday_cadence === "semimonthly") {
-    const day = Number(today.slice(8, 10));
-    if (day < 15) return `${today.slice(0, 7)}-15`;
-    const last = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
-    if (day < last) return `${today.slice(0, 7)}-${String(last).padStart(2, "0")}`;
-    const nextMonth = addDays(`${today.slice(0, 7)}-28`, 10).slice(0, 7);
-    return `${nextMonth}-15`;
+    return paydayDays(settings).map((day) => nextMonthDay(day, addDays(today, 1))).sort()[0];
   }
   const weekday = settings.payday_weekday ?? 5;
   let cursor = today;
@@ -176,7 +182,7 @@ export function safeToSpend(data: LifeData, today = todayISO()): SafeToSpend {
   const checking = availableChecking(data, today);
   const payday = nextPayday(data.settings, today);
   const formula =
-    "(checking − bills due before next payday − planned savings − debt minimums due before payday − buffer) ÷ days until payday";
+    "(checking − bills due before next payday − planned savings − debt minimums due before payday − money you keep back) ÷ days until payday";
   if (!payday) {
     return {
       amount: null,
@@ -187,7 +193,7 @@ export function safeToSpend(data: LifeData, today = todayISO()): SafeToSpend {
       bills: 0,
       savings: data.settings.planned_savings,
       debtMins: 0,
-      buffer: data.settings.buffer,
+      buffer: keepBack(data.settings),
       formula,
     };
   }
@@ -195,7 +201,7 @@ export function safeToSpend(data: LifeData, today = todayISO()): SafeToSpend {
   const bills = billsDueBefore(data.bills, today, payday).reduce((sum, bill) => sum + bill.amount, 0);
   const debtMins = debtMinimumsDueBefore(data.debts, today, payday);
   const leftover =
-    checking - bills - data.settings.planned_savings - debtMins - data.settings.buffer;
+    checking - bills - data.settings.planned_savings - debtMins - keepBack(data.settings);
   const perDay = leftover / days;
   return {
     amount: perDay < 0 ? 0 : perDay,
@@ -206,7 +212,7 @@ export function safeToSpend(data: LifeData, today = todayISO()): SafeToSpend {
     bills,
     savings: data.settings.planned_savings,
     debtMins,
-    buffer: data.settings.buffer,
+    buffer: keepBack(data.settings),
     formula,
   };
 }

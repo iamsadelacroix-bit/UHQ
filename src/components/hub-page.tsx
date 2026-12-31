@@ -1,11 +1,12 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { blankSection, layoutFor } from "@/lib/prefs";
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
 import type { PageSection, SectionKind } from "@/lib/types";
+import { EditPanel } from "./edit-panel";
 import { StickerLayer, StickerTray } from "./stickers";
 import { Button, Card, Field, PageEditContext, inputClass } from "./ui";
 
@@ -55,10 +56,10 @@ export function HubPage({
             {action}
             <button
               className="icon-btn"
-              aria-label={editing ? "Done" : "Edit layout"}
+              aria-label={editing ? "Stop editing" : "Edit layout"}
               onClick={() => setEditing((value) => !value)}
             >
-              <Pencil size={16} />
+              {editing ? <X size={16} /> : <Pencil size={16} />}
             </button>
           </div>
         </div>
@@ -67,7 +68,7 @@ export function HubPage({
       </header>
 
       {editing ? (
-        <Card className="fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-h-[62vh] max-w-lg gap-3 overflow-auto md:inset-x-auto md:bottom-6 md:right-6 md:w-[28rem]">
+        <EditPanel title={layout.title || title} onDone={() => setEditing(false)}>
           <Field label="Page name">
             <input className={inputClass} value={layout.title} onChange={(event) => save({ ...layout, title: event.target.value })} />
           </Field>
@@ -94,7 +95,7 @@ export function HubPage({
             ))}
             <Button variant="ghost" onClick={() => update((draft) => { delete draft.settings.prefs.pages[pageId]; })}>Reset page</Button>
           </div>
-        </Card>
+        </EditPanel>
       ) : null}
 
       <div className="grid grid-cols-2 gap-3 md:gap-4">
@@ -199,7 +200,7 @@ export function PageChrome({ pageId, title, children }: { pageId: string; title:
     <div className={`relative hub-${pageId} page-enter`}>
       <StickerLayer pageId={pageId} editing={editing} />
       {editing ? (
-        <Card className="fixed inset-x-3 bottom-[calc(6.5rem+env(safe-area-inset-bottom))] z-40 mx-auto grid max-h-[62vh] max-w-lg gap-3 overflow-auto md:inset-x-auto md:bottom-6 md:right-6 md:w-[28rem]">
+        <EditPanel title={layout.title || title} onDone={() => setEditing(false)}>
           <p className="text-sm text-[var(--muted)]">Rename this page, add stickers, or tuck in a section of your own.</p>
           <Field label="Page name">
             <input className={inputClass} value={layout.title || title} onChange={(event) => update((draft) => {
@@ -219,7 +220,7 @@ export function PageChrome({ pageId, title, children }: { pageId: string; title:
             ))}
             <Button variant="ghost" onClick={() => update((draft) => { delete draft.settings.prefs.pages[pageId]; })}>Reset page</Button>
           </div>
-        </Card>
+        </EditPanel>
       ) : null}
       {children}
       <div className="mt-4 grid gap-4">

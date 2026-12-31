@@ -1845,3 +1845,19 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .vision-banner > svg { flex-shrink: 0; margin-left: 6px; }
 .vision-banner img { width: 48px; height: 48px; flex-shrink: 0; border-radius: 12px; object-fit: cover; }
 .vision-banner span { flex: 1; min-width: 0; font-family: var(--font-display); font-size: 16px; line-height: 1.25; }
+
+/* Page editing tools, payday facts and calendar connect */
+.edit-panel { position: fixed; z-index: 45; left: 12px; right: 12px; bottom: calc(6.25rem + env(safe-area-inset-bottom)); margin: 0 auto; max-width: 32rem; display: grid; grid-template-rows: auto minmax(0, 1fr); max-height: min(52vh, 480px); border-radius: 22px; background: var(--bg-surface); border: 1px solid var(--border-strong); box-shadow: 0 12px 36px rgba(10, 20, 24, 0.24); color: var(--ink); overflow: hidden; }
+.edit-panel-bar { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--border-subtle); }
+.edit-panel-tools { display: grid; gap: 12px; align-content: start; padding: 14px 16px; overflow: auto; overscroll-behavior: contain; }
+@media (min-width: 900px) { .edit-panel { left: auto; right: 24px; bottom: 24px; width: 28rem; } }
+.sticker-x { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 14px; line-height: 1; }
+.plan-facts { display: grid; gap: 8px; margin-top: 12px; font-size: var(--text-sm); }
+.plan-facts div { display: flex; justify-content: space-between; gap: 12px; }
+.plan-facts dt { color: var(--ink-muted); }
+.plan-facts dd { font-weight: 600; text-align: right; }
+.connect-card { display: flex; gap: 12px; margin-bottom: 12px; padding: 14px 16px; border-radius: 20px; background: #B9DCF7; color: #12363C; }
+.connect-card .btn-primary { background: #12363C; color: #fff; }
+.connect-card button:not(.btn-primary) { color: #12363C; border-color: rgba(18, 54, 60, 0.4); }
+.connect-steps { display: grid; gap: 8px; padding-left: 1.4em; list-style: decimal; font-size: var(--text-sm); }
+.connect-steps li::marker { font-weight: 700; color: var(--brand-deep); }

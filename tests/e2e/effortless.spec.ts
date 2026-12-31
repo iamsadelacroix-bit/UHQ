@@ -112,9 +112,10 @@ test("the briefing card asks for a calendar until there is one", async ({ page }
   });
   await page.getByRole("button", { name: "Connect my calendar" }).click();
   const sheet = page.getByRole("dialog", { name: "Connect your calendar" });
+  await sheet.getByRole("button", { name: "iPhone or iCloud" }).click();
   await sheet.getByLabel("Calendar link").fill("webcal://calendar.example/me.ics");
-  await sheet.getByRole("button", { name: "Import from link" }).click();
-  await expect(sheet.getByText(/Your calendar is in/)).toBeVisible();
+  await sheet.getByRole("button", { name: "Connect calendar" }).click();
+  await expect(sheet.getByText(/Connected ✓/)).toBeVisible();
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("button", { name: "Connect my calendar" })).toHaveCount(0);
 });
