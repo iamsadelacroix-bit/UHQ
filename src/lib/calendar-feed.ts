@@ -5,7 +5,7 @@ import type { CalendarLink, LifeData } from "./types";
 
 /** How far each way a linked calendar is kept. */
 export function feedRange(today: string) {
-  return { from: addDays(today, -31), to: addDays(today, 180) };
+  return { from: addDays(today, -31), to: addDays(today, 3653), repeatTo: addDays(today, 731) };
 }
 
 /** iPhone links start with webcal, which is the same address over https. "" when it is not a link. */
@@ -44,7 +44,7 @@ export function saveCalendarLinks(draft: LifeData, links: CalendarLink[]) {
 }
 
 /** Makes the saved events match the linked calendars: new ones in, moved ones moved, deleted ones gone. */
-export function mergeFeed(draft: LifeData, events: ParsedEvent[], from: string) {
+export function mergeFeed(draft: LifeData, events: ParsedEvent[], from: string, complete = true) {
   const known = new Map(draft.calendar_events.filter((row) => row.external_id).map((row) => [row.external_id, row]));
   const seen = new Set<string>();
   for (const event of events) {
@@ -55,5 +55,7 @@ export function mergeFeed(draft: LifeData, events: ParsedEvent[], from: string) 
     if (!row) draft.calendar_events.push({ id: uid(), ...next, source: "ical", external_id: event.uid, updated_at: nowIso() });
     else if (row.source !== "ical" || row.title !== next.title || row.date !== next.date || row.start !== next.start || row.end !== next.end || row.location !== next.location) Object.assign(row, next, { source: "ical", updated_at: nowIso() });
   }
+  // When a calendar could not be read, its plans stay as they were.
+  if (!complete) return;
   draft.calendar_events = draft.calendar_events.filter((row) => row.source !== "ical" || row.date < from || (row.external_id !== null && seen.has(row.external_id)));
 }

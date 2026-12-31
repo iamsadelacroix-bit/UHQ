@@ -47,7 +47,7 @@ export async function fetchPublicText(raw: string, maxBytes = 1_000_000): Promis
   let current = raw;
   for (let hop = 0; hop < 4; hop += 1) {
     const url = await assertPublicHttps(current);
-    const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    const response = await fetch(url, { redirect: "manual", cache: "no-store", headers: { "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(15000) });
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location");
       if (!location) throw new Error("Could not read that calendar.");

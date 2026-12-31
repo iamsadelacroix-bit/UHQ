@@ -1861,3 +1861,5 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .connect-card button:not(.btn-primary) { color: #12363C; border-color: rgba(18, 54, 60, 0.4); }
 .connect-steps { display: grid; gap: 8px; padding-left: 1.4em; list-style: decimal; font-size: var(--text-sm); }
 .connect-steps li::marker { font-weight: 700; color: var(--brand-deep); }
+.date-jump { display: flex; gap: 8px; margin-bottom: 12px; }
+.date-jump select { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--ink); font-size: 16px; font-weight: 600; }

@@ -125,7 +125,7 @@ test("export and restore stay on the signed-in account", async ({ page, request,
 
   await signIn(page, ownerEmail, ownerPassword);
   await page.waitForURL(/\/(setup|today|consent)/, { timeout: 20000 });
-  await finishSetup(page, "Alex");
+  await finishSetup(page, "Robin");
   const ownerCreate = await page.request.patch("/api/data", {
     data: {
       upserts: {
@@ -223,7 +223,7 @@ test("export and restore stay on the signed-in account", async ({ page, request,
 
   await signIn(page, ownerEmail, ownerPassword);
   await page.waitForURL(/\/(setup|today|consent)/, { timeout: 20000 });
-  await finishSetup(page, "Alex");
+  await finishSetup(page, "Robin");
   const ownerAgain = await page.request.get("/api/data");
   expect((await ownerAgain.json()).tasks.some((task: { title: string }) => task.title === memberTask)).toBeFalsy();
 });

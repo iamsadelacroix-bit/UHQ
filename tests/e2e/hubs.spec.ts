@@ -20,7 +20,7 @@ test("every hub opens and the main create flow works", async ({ page }) => {
   await page.goto("/planner/quarter");
   await expect(page.getByRole("heading", { name: /Q/ })).toBeVisible();
   await page.goto("/planner/year");
-  await expect(page.getByRole("heading", { name: "2026" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^20\d\d$/ })).toBeVisible();
 
   await page.goto("/money/debt");
   await expect(page.getByRole("heading", { name: "Debt tracker" })).toBeVisible();

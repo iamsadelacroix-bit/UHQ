@@ -20,9 +20,11 @@ interface Range {
   zone?: string;
   from?: string;
   to?: string;
+  /** How far to write out daily, weekly and monthly repeats. Birthdays and other yearly ones go all the way. */
+  repeatTo?: string;
 }
 
-const MOST_EVENTS = 1500;
+const MOST_EVENTS = 4000;
 const MOST_TURNS = 20000;
 const LONGEST_STAY = 60;
 
@@ -35,7 +37,7 @@ function local(time: ICAL.Time, zone: string): { date: string; time: string | nu
 }
 
 /** Reads a calendar file or feed: repeats are written out, all-day trips cover each day, cancelled plans are left out. */
-export function readCalendar(ics: string, { zone = TZ, from = "0000-01-01", to = addDays(todayISO(new Date(), zone), 365) }: Range = {}): ParsedCalendar {
+export function readCalendar(ics: string, { zone = TZ, from = "0000-01-01", to = addDays(todayISO(new Date(), zone), 365), repeatTo = to }: Range = {}): ParsedCalendar {
   let roots: ICAL.Component[];
   try {
     const parsed = ICAL.parse(ics.trim());
@@ -91,12 +93,15 @@ export function readCalendar(ics: string, { zone = TZ, from = "0000-01-01", to =
         }
         const turns = event.iterator();
         const early = addDays(from < "1900" ? "1900-01-01" : from, -LONGEST_STAY);
-        const late = addDays(to, LONGEST_STAY);
+        const yearly = event.getRecurrenceTypes().YEARLY;
+        const last = yearly || repeatTo > to ? to : repeatTo;
+        const late = addDays(last, LONGEST_STAY);
         for (let turn = 0; turn < MOST_TURNS; turn += 1) {
           const next = turns.next();
           if (!next || next.toString().slice(0, 10) > late) break;
           if (next.toString().slice(0, 10) < early) continue;
           const found = event.getOccurrenceDetails(next);
+          if (local(found.startDate, zone).date > last) continue;
           add(found.item, found.startDate, found.endDate, `${uid}@${next.toString()}`);
         }
       } catch {

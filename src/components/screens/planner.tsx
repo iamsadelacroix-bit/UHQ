@@ -8,6 +8,7 @@ import {
   addMonths,
   daysInMonth,
   endOfWeek,
+  formatDated,
   formatShort,
   formatTime,
   formatWeekday,
@@ -24,6 +25,7 @@ import { toggleTask } from "@/lib/tasks";
 import type { CalendarEvent, Goal, Milestone, Task } from "@/lib/types";
 import { CalendarDays, Check, Sparkles, Star } from "lucide-react";
 import { CalendarCard } from "../calendar-connect";
+import { MonthJump, YearRow } from "../date-jump";
 import { ConfirmButton, FormSheet } from "../form-sheet";
 import { Button, Card, Empty, Field, Modal, PageTitle, Progress, SegNav, inputClass } from "../ui";
 
@@ -102,7 +104,7 @@ function EventEditor({ event, onClose }: { event: CalendarEvent; onClose: () => 
     return (
       <Modal title={event.title} open onClose={onClose}>
         <div className="grid gap-2">
-          <p>{formatWeekday(event.date)}, {formatShort(event.date)}{event.start ? ` · ${formatTime(event.start)}${event.end ? ` – ${formatTime(event.end)}` : ""}` : " · All day"}</p>
+          <p>{formatWeekday(event.date)}, {formatDated(event.date)}{event.start ? ` · ${formatTime(event.start)}${event.end ? ` – ${formatTime(event.end)}` : ""}` : " · All day"}</p>
           {event.location ? <p className="text-sm">{event.location}</p> : null}
           <p className="text-sm text-[var(--muted)]">This comes from your linked calendar. Change it there and it will update here.</p>
         </div>
@@ -143,6 +145,7 @@ function useOpenItem() {
 export function PlannerTodayScreen() {
   const { data, update } = useLife();
   const { today } = useToday();
+  const router = useRouter();
   const params = useSearchParams();
   const requested = params.get("date") ?? "";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(requested) ? requested : today;
@@ -193,13 +196,14 @@ export function PlannerTodayScreen() {
 
   return (
     <div>
-      <PageTitle title="Planner" subtitle={day === today ? "Today" : formatShort(day)} action={<Button onClick={() => setAdding(true)}>Add task</Button>} />
+      <PageTitle title="Planner" subtitle={day === today ? "Today" : formatDated(day)} action={<Button onClick={() => setAdding(true)}>Add task</Button>} />
       <PlannerNav current="/planner" />
       <div className="mb-3 flex items-center justify-between gap-2">
         <Link className="icon-btn" aria-label="Previous day" href={`/planner?date=${addDays(day, -1)}`}>‹</Link>
-        <p className="font-semibold">{formatWeekday(day)}, {formatShort(day)}</p>
+        <p className="font-semibold">{formatWeekday(day)}, {formatDated(day)}</p>
         <Link className="icon-btn" aria-label="Next day" href={`/planner?date=${addDays(day, 1)}`}>›</Link>
       </div>
+      <MonthJump date={day} onPick={(next) => router.push(`/planner?date=${next}`)} />
       {!tasks.length && !events.length && !dayAppointments.length ? <Empty icon={CalendarDays} title={day === today ? "Today is open ✨ Add your first task and the day can take shape." : "This day is open ✨ Add the first task and it can take shape."} action={<Button onClick={() => setAdding(true)}>+ Add now</Button>} /> : null}
       {events.length || dayAppointments.length || tasks.length ? (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -264,13 +268,14 @@ export function PlannerWeekScreen() {
 
   return (
     <div className="hub-planner page-enter grid gap-3">
-      <PageTitle kicker={`${formatShort(start)} – ${formatShort(weekEnd)}`} title="Planner" action={
+      <PageTitle kicker={`${formatShort(start)} – ${formatDated(weekEnd)}`} title="Planner" action={
         <div className="flex gap-2">
           <button className="icon-btn" aria-label="Previous week" onClick={() => setAnchor(addDays(start, -7))}>‹</button>
           <button className="icon-btn" aria-label="Next week" onClick={() => setAnchor(addDays(start, 7))}>›</button>
         </div>
       } />
       <PlannerNav current="/planner/week" />
+      <MonthJump date={selectedDay} onPick={(next) => { setAnchor(next); setSelected(next); }} />
       <div className="week-strip">
         {days.map((day) => {
           const items = dayItems(day);
@@ -347,7 +352,7 @@ export function PlannerMonthScreen() {
   const asked = useSearchParams().get("month") ?? "";
   const [month, setMonth] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? `${asked}-01` : startOfMonth(today));
   const { open, sheet } = useOpenItem();
-  const [selected, setSelected] = useState(today);
+  const [selected, setSelected] = useState(today.startsWith(month.slice(0, 7)) ? today : month);
   const [dayOpen, setDayOpen] = useState(false);
   const [editorDate, setEditorDate] = useState<string | null>(null);
   const year = Number(month.slice(0, 4));
@@ -384,6 +389,12 @@ export function PlannerMonthScreen() {
     </button>
   ));
 
+  function goTo(next: string) {
+    const start = startOfMonth(next);
+    setMonth(start);
+    setSelected(today.startsWith(start.slice(0, 7)) ? today : start);
+  }
+
   function chooseDay(day: string) {
     setSelected(day);
     setDayOpen(true);
@@ -399,11 +410,12 @@ export function PlannerMonthScreen() {
     <div className="month-planner">
       <PageTitle title="Month" subtitle={monthName(month)} action={
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => setMonth(startOfMonth(addMonths(month, -1)))}>Previous</Button>
-          <Button variant="ghost" onClick={() => setMonth(startOfMonth(addMonths(month, 1)))}>Next</Button>
+          <Button variant="ghost" onClick={() => goTo(addMonths(month, -1))}>Previous</Button>
+          <Button variant="ghost" onClick={() => goTo(addMonths(month, 1))}>Next</Button>
         </div>
       } />
       <PlannerNav current="/planner/month" />
+      <MonthJump date={month} onPick={goTo} />
       <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--muted)]">
         {(data.settings.week_start === "monday" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]).map((label) => <div key={label}>{label}</div>)}
       </div>
@@ -431,7 +443,7 @@ export function PlannerMonthScreen() {
         })}
       </div>
       <Card className="mt-4">
-        <h2 className="font-heading text-xl">{formatShort(selected)}</h2>
+        <h2 className="font-heading text-xl">{formatDated(selected)}</h2>
         {dayList}
         <p className="month-hint mt-2 text-sm text-[var(--muted)]">
           Tap a day to add something from{" "}
@@ -442,7 +454,7 @@ export function PlannerMonthScreen() {
         </p>
       </Card>
       {dayOpen ? (
-        <Modal title={formatShort(selected)} open onClose={() => setDayOpen(false)}>
+        <Modal title={formatDated(selected)} open onClose={() => setDayOpen(false)}>
           <div className="grid gap-2">
             {dayList}
             {!dayRows.length ? <p className="text-sm text-[var(--muted)]">This day is open. Add something when you are ready.</p> : null}
@@ -470,7 +482,7 @@ function GoalCard({ goal, onEdit }: { goal: Goal; onEdit: () => void }) {
     <Card>
       <h3 className="font-heading text-xl">{goal.title}</h3>
       <div className="mt-2"><Progress value={pct} /></div>
-      <p className="mt-2 text-sm">{Math.min(100, Math.round(pct))}%{pct >= 100 ? " · Done" : ""}{goal.target_date ? ` · by ${formatShort(goal.target_date)}` : ""}</p>
+      <p className="mt-2 text-sm">{Math.min(100, Math.round(pct))}%{pct >= 100 ? " · Done" : ""}{goal.target_date ? ` · by ${formatDated(goal.target_date)}` : ""}</p>
       {goal.next_step ? <p className="text-sm text-[var(--muted)]">Next: {goal.next_step}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
         <Button variant="soft" aria-label={`Edit ${goal.title}`} onClick={onEdit}>Edit</Button>
@@ -519,10 +531,7 @@ function GoalSheet({ goal, horizon, start, end, onClose }: { goal?: Goal; horizo
 export function PlannerQuarterScreen() {
   const { data, update } = useLife();
   const { today } = useToday();
-  const [shift, setShift] = useState(0);
-  const base = quarterOf(today);
-  const monthShift = shift * 3;
-  const viewDate = addMonths(base.start, monthShift);
+  const [viewDate, setViewDate] = useState(today);
   const quarter = quarterOf(viewDate);
   const goals = data.goals.filter((goal) => goal.horizon === "quarter" && goal.start <= quarter.end && goal.end >= quarter.start);
   const goalIds = new Set(goals.map((goal) => goal.id));
@@ -539,11 +548,12 @@ export function PlannerQuarterScreen() {
     <div>
       <PageTitle title={`Q${quarter.quarter} ${quarter.year}`} subtitle={`${formatShort(quarter.start)} – ${formatShort(quarter.end)}`} action={
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => setShift(shift - 1)}>Previous</Button>
-          <Button variant="ghost" onClick={() => setShift(shift + 1)}>Next</Button>
+          <Button variant="ghost" onClick={() => setViewDate(addMonths(quarter.start, -3))}>Previous</Button>
+          <Button variant="ghost" onClick={() => setViewDate(addMonths(quarter.start, 3))}>Next</Button>
         </div>
       } />
       <PlannerNav current="/planner/quarter" />
+      <YearRow year={quarter.year} onPick={(next) => setViewDate(`${next}${quarter.start.slice(4)}`)} />
       {!goals.length ? <Empty icon={Star} title="This quarter is ready for a goal ✨ Name one thing you want to grow." action={<Button onClick={() => setEditing("new")}>+ Add now</Button>} /> : (
         <>
           <div className="grid gap-3 md:grid-cols-2">{goals.map((goal) => <GoalCard key={goal.id} goal={goal} onEdit={() => setEditing(goal)} />)}</div>
@@ -600,20 +610,24 @@ export function PlannerQuarterScreen() {
 export function PlannerYearScreen() {
   const { data } = useLife();
   const { today } = useToday();
-  const year = today.slice(0, 4);
+  const thisYear = Number(today.slice(0, 4));
+  // In December the year worth planning is the next one.
+  const [picked, setPicked] = useState(today.slice(5, 7) === "12" ? thisYear + 1 : thisYear);
+  const year = String(picked);
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
-  const goals = data.goals.filter((goal) => goal.horizon === "year");
+  const goals = data.goals.filter((goal) => goal.horizon === "year" && goal.start.slice(0, 4) <= year && (goal.target_date && goal.target_date > goal.end ? goal.target_date : goal.end).slice(0, 4) >= year);
   const done = data.tasks.filter((task) => task.done && (task.completed_at ?? "").startsWith(year)).length;
   const checkins = data.checkins.filter((item) => item.date.startsWith(year)).length;
   const highlights = [
     ...data.goals.flatMap((goal) => goal.target_date?.startsWith(year) && goal.target_date >= today ? [{ id: goal.id, label: goal.title, date: goal.target_date }] : []),
-    ...data.appointments.filter((item) => item.date.startsWith(year) && item.date >= today).slice(0, 6).map((item) => ({ id: item.id, label: item.title, date: item.date })),
-    ...data.calendar_events.filter((event) => event.date.startsWith(year) && event.date >= today).slice(0, 6).map((event) => ({ id: event.id, label: event.title, date: event.date })),
+    ...data.appointments.filter((item) => item.date.startsWith(year) && item.date >= today).map((item) => ({ id: item.id, label: item.title, date: item.date })),
+    ...data.calendar_events.filter((event) => event.date.startsWith(year) && event.date >= today).map((event) => ({ id: event.id, label: event.title, date: event.date })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
   return (
     <div>
       <PageTitle title={year} subtitle="Year view" />
       <PlannerNav current="/planner/year" />
+      <YearRow year={picked} onPick={setPicked} />
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         {Array.from({ length: 12 }, (_, i) => {
           const month = `${year}-${String(i + 1).padStart(2, "0")}`;
@@ -631,7 +645,7 @@ export function PlannerYearScreen() {
       {goals.length ? <Button className="mt-3" onClick={() => setEditing("new")}>+ Add yearly goal</Button> : null}
       <Card className="mt-4">
         <h2 className="font-heading text-xl">Coming up</h2>
-        {highlights.length ? highlights.map((item) => <p key={item.id} className="mt-2 text-sm">{formatShort(item.date)} · {item.label}</p>) : <p className="mt-2 text-sm text-[var(--muted)]">Nothing dated for the rest of this year.</p>}
+        {highlights.length ? highlights.map((item) => <p key={item.id} className="mt-2 text-sm">{formatShort(item.date)} · {item.label}</p>) : <p className="mt-2 text-sm text-[var(--muted)]">Nothing dated in {year} yet.</p>}
       </Card>
       <Card className="mt-4">
         <h2 className="font-heading text-xl">Year review</h2>
@@ -639,7 +653,7 @@ export function PlannerYearScreen() {
         <p className="text-sm">Check-ins logged: {checkins || "none yet"}</p>
         <p className="text-sm">Savings goals: {data.savings_goals.length ? data.savings_goals.map((goal) => `${goal.name} ${Math.round((goal.saved / Math.max(goal.target, 1)) * 100)}%`).join(", ") : "none yet"}</p>
       </Card>
-      {editing ? <GoalSheet key={editing === "new" ? "new" : editing.id} goal={editing === "new" ? undefined : editing} horizon="year" start={`${year}-01-01`} end={`${year}-12-31`} onClose={() => setEditing(null)} /> : null}
+      {editing ? <GoalSheet key={editing === "new" ? `new-${year}` : editing.id} goal={editing === "new" ? undefined : editing} horizon="year" start={`${year}-01-01`} end={`${year}-12-31`} onClose={() => setEditing(null)} /> : null}
     </div>
   );
 }

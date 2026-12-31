@@ -542,6 +542,9 @@ export interface CoachPrefs {
 export interface CalendarLink {
   url: string;
   name: string;
+  /** How many plans from today on it held last time, and the first of them. */
+  coming?: number;
+  next?: { title: string; date: string; start: string | null };
 }
 
 export interface Prefs {

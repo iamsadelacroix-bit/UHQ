@@ -68,6 +68,18 @@ function cleanRow(table: ArrayTable, row: Record<string, unknown>, userId: strin
   return copy;
 }
 
+/** Two devices can each add the same linked event. The newest copy wins, so neither one gets stuck saving. */
+async function clearTwins(supabase: SupabaseClient, userId: string, rows: Record<string, unknown>[]) {
+  const mine = new Map(rows.filter((row) => row.external_id).map((row) => [String(row.external_id), String(row.id)]));
+  if (!mine.size) return;
+  const saved = await selectAll(supabase, "calendar_events", userId);
+  const twins = saved.filter((row) => row.external_id && mine.has(String(row.external_id)) && mine.get(String(row.external_id)) !== String(row.id)).map((row) => String(row.id));
+  for (let i = 0; i < twins.length; i += 100) {
+    const removed = await supabase.from("calendar_events").delete().eq("user_id", userId).in("id", twins.slice(i, i + 100));
+    if (removed.error) throw removed.error;
+  }
+}
+
 export async function applyPatch(supabase: SupabaseClient, userId: string, patch: DataPatch) {
   if (patch.settings || patch.categories || patch.alert_rules) {
     const current = await supabase.from("settings").select("*").eq("user_id", userId).maybeSingle();
@@ -98,6 +110,7 @@ export async function applyPatch(supabase: SupabaseClient, userId: string, patch
   for (const table of UPSERT_ORDER) {
     const rows = (patch.upserts[table] ?? []).map((row) => cleanRow(table, row, userId));
     if (!rows.length) continue;
+    if (table === "calendar_events") await clearTwins(supabase, userId, rows);
     for (let i = 0; i < rows.length; i += PAGE_SIZE) {
       const chunk = rows.slice(i, i + PAGE_SIZE);
       const upserted = await supabase.from(table).upsert(chunk, { onConflict: "user_id,id" });

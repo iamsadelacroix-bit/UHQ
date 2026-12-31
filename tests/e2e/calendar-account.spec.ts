@@ -41,3 +41,16 @@ test("a big linked calendar is saved to the account and fully removed again", as
   await expect(page.getByRole("button", { name: /Connect calendar|Connect iPhone/ })).toBeVisible();
   await expect(page.getByText(/Linked plan/)).toHaveCount(0);
 });
+
+test("two devices adding the same linked event both save", async ({ page }) => {
+  await openAccount(page);
+  const answers = await page.evaluate(async () => {
+    const send = (id: string, title: string) => fetch("/api/data", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upserts: { calendar_events: [{ id, title, date: "2031-05-05", start: null, end: null, source: "ical", external_id: "twin@test, \"odd\" (key)", location: "", updated_at: new Date().toISOString() }] }, deletes: {} }) }).then((response) => response.status);
+    const first = await send(crypto.randomUUID(), "First");
+    const second = await send(crypto.randomUUID(), "Second");
+    const rows = (await (await fetch("/api/data")).json()).calendar_events.filter((row: { date: string }) => row.date === "2031-05-05");
+    await fetch("/api/data", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upserts: {}, deletes: { calendar_events: rows.map((row: { id: string }) => row.id) } }) });
+    return { first, second, titles: rows.map((row: { title: string }) => row.title) };
+  });
+  expect(answers).toEqual({ first: 200, second: 200, titles: ["Second"] });
+});

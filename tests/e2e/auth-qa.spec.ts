@@ -168,7 +168,7 @@ test("password, code, and sign-out stay isolated", async ({ page, request, brows
 test("production routes open on a phone and a desktop", async ({ page }) => {
   await signIn(page, ownerEmail, ownerPassword);
   await page.waitForURL(/\/(setup|today|consent)/, { timeout: 20000 });
-  await finishSetup(page, "Alex");
+  await finishSetup(page, "Robin");
   for (const viewport of [{ width: 393, height: 852 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
     for (const path of ["/today", "/planner", "/wellness", "/money", "/home", "/settings", "/design"]) {

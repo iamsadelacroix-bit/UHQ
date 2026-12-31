@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { calendarLinks, cleanLink, mergeFeed, saveCalendarLinks } from "../src/lib/calendar-feed";
+import { calendarLinks, cleanLink, feedRange, mergeFeed, saveCalendarLinks } from "../src/lib/calendar-feed";
 import { emptyData } from "../src/lib/empty";
 import { readCalendar } from "../src/lib/ics";
 import { keepBack, nextPayday, safeToSpend } from "../src/lib/money";
@@ -102,4 +102,28 @@ test("twice a month can be any two days, and month-end paydays stay at the end",
   settings.payday_cadence = "monthly";
   settings.payday_anchor = "2027-01-31";
   expect([nextPayday(settings, "2027-02-03"), nextPayday(settings, "2027-03-03")]).toEqual(["2027-02-28", "2027-03-31"]);
+});
+
+test("plans years away come through, and only yearly repeats run the whole way", () => {
+  const { from, to, repeatTo } = feedRange("2026-12-31");
+  const { events } = readCalendar(calendar([
+    event("UID:w\nSUMMARY:Shift\nDTSTART;TZID=America/New_York:20270101T140000\nDTEND;TZID=America/New_York:20270101T220000"),
+    event("UID:f\nSUMMARY:Reunion\nDTSTART;VALUE=DATE:20350610"),
+    event("UID:b\nSUMMARY:Birthday\nDTSTART;VALUE=DATE:20000214\nRRULE:FREQ=YEARLY"),
+    event("UID:d\nSUMMARY:Vitamins\nDTSTART;TZID=America/New_York:20260101T080000\nRRULE:FREQ=WEEKLY"),
+  ].join("\n")), { zone: "America/New_York", from, to, repeatTo });
+  expect(events.find((item) => item.title === "Shift")).toMatchObject({ date: "2027-01-01", start: "14:00", end: "22:00" });
+  expect(events.some((item) => item.date === "2035-06-10")).toBe(true);
+  expect(events.filter((item) => item.title === "Birthday").at(-1)?.date).toBe("2036-02-14");
+  const vitamins = events.filter((item) => item.title === "Vitamins");
+  expect(vitamins.at(-1)!.date <= repeatTo).toBe(true);
+  expect(vitamins.length).toBeGreaterThan(100);
+});
+
+test("a calendar that could not be read keeps its plans", () => {
+  const data = emptyData();
+  const row = (uid: string) => ({ uid, title: uid, date: "2027-01-03", start: null, end: null, location: "" });
+  mergeFeed(data, [row("home"), row("work")], "2027-01-01");
+  mergeFeed(data, [row("home"), row("new")], "2027-01-01", false);
+  expect(data.calendar_events.map((item) => item.title).sort()).toEqual(["home", "new", "work"]);
 });

@@ -132,6 +132,11 @@ export function formatShort(iso: string): string {
   });
 }
 
+/** The short date with its year, for anywhere a person can move between years. */
+export function formatDated(iso: string): string {
+  return `${formatShort(iso)}, ${iso.slice(0, 4)}`;
+}
+
 export function formatWeekday(iso: string): string {
   return parseISODate(iso).toLocaleDateString("en-US", {
     weekday: "short",

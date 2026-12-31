@@ -5,8 +5,10 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { calendarLinks, cleanLink, feedRange, googleLinked, lastFeedSync } from "@/lib/calendar-feed";
 import { useToday } from "@/lib/clock";
+import { formatShort, formatTime } from "@/lib/dates";
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
+import type { CalendarLink } from "@/lib/types";
 import { useCalendarSync } from "@/lib/use-calendars";
 import { ConfirmButton } from "./form-sheet";
 import { Button, Field, Modal, inputClass } from "./ui";
@@ -39,6 +41,13 @@ function ago(iso: string | null, now: Date): string {
   return hours < 24 ? `Updated ${hours} hour${hours === 1 ? "" : "s"} ago` : `Updated ${Math.floor(hours / 24)} day${hours < 48 ? "" : "s"} ago`;
 }
 
+function holds(link: CalendarLink, today: string): string {
+  if (link.coming === undefined) return "";
+  if (!link.coming) return "Nothing coming up on this calendar";
+  const soon = link.next && link.next.date >= today ? ` · next: ${link.next.title}, ${formatShort(link.next.date)}${link.next.start ? ` at ${formatTime(link.next.start)}` : ""}` : "";
+  return `${link.coming} coming up${soon}`;
+}
+
 /** Every way to bring a calendar in. Used on the Planner, in Settings, and from the Briefing card. */
 export function CalendarConnect() {
   const { data, update, mode } = useLife();
@@ -63,7 +72,7 @@ export function CalendarConnect() {
     const url = cleanLink(link);
     if (!url) return setNote("Paste the whole calendar link. It starts with webcal:// or https://.");
     if (links.some((item) => item.url === url)) return setNote("That calendar is already connected.");
-    if (await run([...links, { url, name: "" }], "Connected ✓ Your plans are in your Planner now.")) {
+    if (await run([...links, { url, name: "" }], "Connected ✓")) {
       setLink("");
       setKind(null);
     }
@@ -90,7 +99,7 @@ export function CalendarConnect() {
           draft.calendar_events.push({ id: uid(), title: event.title, date: event.date, start: event.start, end: event.end, source: "ics", external_id: event.uid, location: event.location, updated_at: nowIso() });
         }
       });
-      setNote(events.length ? `${events.length} event${events.length === 1 ? "" : "s"} added from that file.` : "Nothing in that file falls in the last month or the next six.");
+      setNote(events.length ? `${events.length} event${events.length === 1 ? "" : "s"} added from that file.` : "Nothing in that file is recent or coming up.");
     } catch {
       setNote("No events were found in that file.");
     }
@@ -103,12 +112,17 @@ export function CalendarConnect() {
         <div className="grid gap-2">
           {links.map((item) => (
             <div key={item.url} className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--primary-50)] px-3 py-2">
-              <span className="min-w-0 truncate text-sm font-semibold">{item.name}</span>
+              <span className="min-w-0 text-sm"><span className="block truncate font-semibold">{item.name}</span><span className="block text-[var(--muted)]">{holds(item, today)}</span></span>
               <ConfirmButton label="Remove" name={`Remove ${item.name}`} question="Yes, remove" onConfirm={() => void run(links.filter((row) => row.url !== item.url), "Removed, along with its events.")} />
             </div>
           ))}
-          <p className="text-sm text-[var(--muted)]">{ago(lastFeedSync(data), now)}. It updates by itself when you open Life HQ.</p>
+          <p className="text-sm text-[var(--muted)]">{ago(lastFeedSync(data), now)}. It checks again each time you open Life HQ. Apple can take a while to pass on a change.</p>
           <Button variant="soft" disabled={busy} onClick={() => void run(links, "Up to date ✓")}>{busy ? "Updating…" : "Update now"}</Button>
+          <details className="text-sm">
+            <summary className="tap font-semibold">Something missing?</summary>
+            <p>Your iPhone can hold several calendars, and each one is linked on its own. Open the missing event on your phone and look at the word next to Calendar. If that name is not listed here, add it below.</p>
+            <p className="mt-2">If someone else shared that calendar with you, only they can turn on Public Calendar. Ask them to send you its link.</p>
+          </details>
         </div>
       ) : null}
       <p className="text-sm font-semibold">{links.length ? "Add another calendar" : "Where is your calendar?"}</p>
@@ -145,14 +159,23 @@ export function CalendarCard() {
   const [open, setOpen] = useState(false);
   const links = calendarLinks(data);
   const linked = links.length > 0 || googleLinked(data);
+  const sync = useCalendarSync();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
   const away = (data.settings.prefs.hiddenCards ?? []).includes("calendar");
   return (
     <>
       {linked || away ? (
-        <button type="button" className="tap mb-3 flex w-full items-center gap-2 text-left text-sm font-semibold text-[var(--brand)]" onClick={() => setOpen(true)}>
+        <div className="mb-3">
+        <div className="flex items-center justify-between gap-2">
+        <button type="button" className="tap flex min-w-0 items-center gap-2 text-left text-sm font-semibold text-[var(--brand)]" onClick={() => setOpen(true)}>
           <CalendarDays size={16} aria-hidden />
           <span className="min-w-0 truncate">{linked ? `${links.map((item) => item.name).join(", ") || "Google Calendar"}${links.length ? ` · ${ago(lastFeedSync(data), now)}` : ""}` : "Connect iPhone or Google calendar"}</span>
         </button>
+        {links.length ? <Button variant="soft" className="shrink-0" disabled={busy} onClick={() => { setBusy(true); void sync(links).then(setProblem).finally(() => setBusy(false)); }}>{busy ? "Updating…" : "Update now"}</Button> : null}
+        </div>
+        {problem ? <p className="text-sm font-semibold" role="status">{problem}</p> : null}
+        </div>
       ) : (
         <section className="connect-card" aria-label="Connect your calendar">
           <CalendarDays size={22} aria-hidden />

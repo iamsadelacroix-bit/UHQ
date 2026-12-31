@@ -13,7 +13,7 @@ const ROUTES: { path: string; heading: RegExp | string }[] = [
   { path: "/planner/week", heading: "Planner" },
   { path: "/planner/month", heading: "Month" },
   { path: "/planner/quarter", heading: /Q/ },
-  { path: "/planner/year", heading: "2026" },
+  { path: "/planner/year", heading: /^20\d\d$/ },
   { path: "/money", heading: "Money" },
   { path: "/money/budget", heading: "Weekly budget" },
   { path: "/money/bills", heading: "Bills & subscriptions" },
