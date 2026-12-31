@@ -16,6 +16,6 @@ describe("coach safety", () => {
   });
 
   it("pins the legal version used for consent", () => {
-    expect(LEGAL_VERSION).toBe("2026-12-31.2");
+    expect(LEGAL_VERSION).toBe("2026-12-31.3");
   });
 });

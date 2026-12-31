@@ -7,17 +7,18 @@ import { useLife } from "@/lib/store";
 import { createClient } from "@/lib/supabase/client";
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
-  const { ready, mode } = useLife();
+  const { ready, mode, offline } = useLife();
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!ready || mode !== "production") return;
+    // With no connection the session can't be checked; the copy on this device stays open.
+    if (!ready || mode !== "production" || offline || !navigator.onLine) return;
     const supabase = createClient();
-    void supabase?.auth.getSession().then(({ data }) => {
-      if (!data.session) router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
+    void supabase?.auth.getSession().then(({ data, error }) => {
+      if (!data.session && !error) router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
     });
-  }, [ready, mode, router, pathname]);
+  }, [ready, mode, offline, router, pathname]);
 
   return <Shell>{children}</Shell>;
 }

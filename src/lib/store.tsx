@@ -9,6 +9,7 @@ import { emptyData } from "./empty";
 import { normalizeLifeData } from "./normalize";
 import { nowIso, uid } from "./ids";
 import { sampleData } from "./sample";
+import { resolveMode, retryDelay, type RememberedMode } from "./sync";
 import { applyDesignVars } from "./theme";
 import { createClient } from "./supabase/client";
 import type { LifeData } from "./types";
@@ -16,6 +17,8 @@ import type { LifeData } from "./types";
 const DEMO_KEY = "lifehq.demo.v6";
 const QUEUE_KEY = "lifehq.patch.v1";
 const CACHE_KEY = "lifehq.cache.v1";
+const MODE_KEY = "lifehq.mode.v1";
+const OWNER_KEY = "lifehq.owner.v1";
 
 type Mode = "demo" | "production" | "blocked";
 
@@ -27,11 +30,14 @@ interface StoreValue {
   offline: boolean;
   pending: boolean;
   paused: boolean;
+  unreachable: boolean;
+  saveFailed: boolean;
   error: string | null;
   canWrite: boolean;
   update: (recipe: (draft: LifeData) => void) => void;
   replace: (next: LifeData) => void;
   refresh: () => Promise<void>;
+  retrySave: () => void;
   resetDemo: (withSample: boolean) => void;
   signOut: () => Promise<void>;
 }
@@ -60,9 +66,31 @@ function loadPatch(): DataPatch | null {
   }
 }
 
-async function clearPrivateCaches() {
+function readKey(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeKey(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearDeviceCopy() {
   localStorage.removeItem(CACHE_KEY);
   localStorage.removeItem(QUEUE_KEY);
+  localStorage.removeItem(OWNER_KEY);
+}
+
+async function clearPrivateCaches() {
+  clearDeviceCopy();
   if ("caches" in window) {
     const keys = await caches.keys();
     await Promise.all(keys.map((key) => caches.delete(key)));
@@ -79,6 +107,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [offline, setOffline] = useState(false);
   const [pending, setPending] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canWrite, setCanWrite] = useState(false);
 
@@ -90,17 +120,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const queuedRef = useRef<DataPatch | null>(null);
   const flushRef = useRef<() => Promise<void>>(async () => undefined);
   const editEpoch = useRef(0);
+  const attemptRef = useRef(0);
+  const retryTimer = useRef<number | null>(null);
+  const savedCopyRef = useRef(false);
+  const refreshing = useRef<Promise<void> | null>(null);
+  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
 
   const persistLocal = useCallback((next: LifeData, key: string) => {
-    localStorage.setItem(key, JSON.stringify(next));
+    if (!writeKey(key, JSON.stringify(next))) {
+      setError("This device is out of storage, so Life HQ can’t keep an offline copy. Free up some space to fix it.");
+    }
+  }, []);
+
+  const show = useCallback((next: LifeData) => {
+    if (JSON.stringify(next) === JSON.stringify(dataRef.current)) return;
+    dataRef.current = next;
+    setData(next);
   }, []);
 
   const flush = useCallback(async () => {
     if (modeRef.current !== "production" || !loadedRef.current || savingRef.current) return;
     const patch = queuedRef.current;
     if (!patch || patchIsEmpty(patch)) return;
+    if (retryTimer.current) {
+      window.clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     if (!navigator.onLine) {
-      localStorage.setItem(QUEUE_KEY, JSON.stringify(patch));
+      writeKey(QUEUE_KEY, JSON.stringify(patch));
       setPending(true);
       setOffline(true);
       return;
@@ -108,9 +155,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     savingRef.current = true;
     queuedRef.current = null;
     const savingFrom = clone(dataRef.current);
+    let saved = false;
     try {
       const response = await apiSend("/api/data", "PATCH", patch, true);
       if (!response.ok) throw new Error("save failed");
+      saved = true;
       baselineRef.current = savingFrom;
       const leftover = diffLifeData(baselineRef.current, dataRef.current);
       if (patchIsEmpty(leftover)) {
@@ -118,18 +167,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem(QUEUE_KEY);
       } else {
         queuedRef.current = leftover;
-        localStorage.setItem(QUEUE_KEY, JSON.stringify(leftover));
+        writeKey(QUEUE_KEY, JSON.stringify(leftover));
       }
+      attemptRef.current = 0;
       setPending(Boolean(queuedRef.current));
+      setSaveFailed(false);
+      setOffline(false);
       setError(null);
     } catch {
       queuedRef.current = queuedRef.current ? mergePatches(patch, queuedRef.current) : patch;
-      localStorage.setItem(QUEUE_KEY, JSON.stringify(queuedRef.current));
+      writeKey(QUEUE_KEY, JSON.stringify(queuedRef.current));
+      attemptRef.current += 1;
       setPending(true);
+      setSaveFailed(true);
       setOffline(!navigator.onLine);
     } finally {
       savingRef.current = false;
-      if (queuedRef.current && navigator.onLine) void flushRef.current();
+      if (saved && queuedRef.current) void flushRef.current();
+      else if (saved && savedCopyRef.current) void refreshRef.current();
+      else if (!saved && navigator.onLine) {
+        retryTimer.current = window.setTimeout(() => {
+          retryTimer.current = null;
+          void flushRef.current();
+        }, retryDelay(attemptRef.current));
+      }
     }
   }, []);
 
@@ -137,28 +198,76 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     flushRef.current = flush;
   }, [flush]);
 
-  const refresh = useCallback(async () => {
-    const status = await apiGet<{ mode?: string; reason?: string }>("/api/mode").catch(() => ({ mode: "demo", reason: "" }));
-    if (status.mode === "blocked") {
+  const retrySave = useCallback(() => {
+    attemptRef.current = 0;
+    void flushRef.current();
+    void refreshRef.current();
+  }, []);
+
+  const openDemo = useCallback(() => {
+    setMode("demo");
+    modeRef.current = "demo";
+    loadedRef.current = true;
+    setCanWrite(true);
+    setUnreachable(false);
+    const existing = normalizeLifeData(loadLocal(DEMO_KEY) ?? sampleData());
+    existing.alerts = computeAlerts(existing, todayISO(new Date(), resolveTimeZone(existing.settings.prefs.timezone)));
+    persistLocal(existing, DEMO_KEY);
+    dataRef.current = existing;
+    setData(existing);
+    setReady(true);
+  }, [persistLocal]);
+
+  /** The account can't be reached. Work from the copy on this device; edits queue as patches. */
+  const openSaved = useCallback(() => {
+    setMode("production");
+    modeRef.current = "production";
+    if (loadedRef.current) {
+      setOffline(true);
+      setReady(true);
+      return;
+    }
+    const cached = loadLocal(CACHE_KEY);
+    if (!cached || !Array.isArray(cached.tasks) || !cached.settings) {
+      setUnreachable(true);
+      setReady(true);
+      return;
+    }
+    const copy = normalizeLifeData(cached);
+    baselineRef.current = clone(copy);
+    dataRef.current = copy;
+    queuedRef.current = loadPatch();
+    loadedRef.current = true;
+    savedCopyRef.current = true;
+    setData(copy);
+    setPending(Boolean(queuedRef.current));
+    setCanWrite(true);
+    setUnreachable(false);
+    setPaused(false);
+    setOffline(true);
+    setReady(true);
+  }, []);
+
+  const load = useCallback(async () => {
+    const status = await apiGet<{ mode?: string; reason?: string }>("/api/mode").catch(() => null);
+    const opening = resolveMode(status, readKey(MODE_KEY) as RememberedMode, Boolean(readKey(CACHE_KEY)));
+    if (opening === "blocked") {
       setMode("blocked");
       modeRef.current = "blocked";
-      setBlockedReason(status.reason ?? "Life HQ is closed until the owner is configured.");
+      setBlockedReason(status?.reason ?? "Life HQ is closed until the owner is configured.");
       setReady(true);
       return;
     }
-    if (status.mode === "demo") {
-      setMode("demo");
-      modeRef.current = "demo";
-      loadedRef.current = true;
-      setCanWrite(true);
-      const existing = normalizeLifeData(loadLocal(DEMO_KEY) ?? sampleData());
-      existing.alerts = computeAlerts(existing, todayISO(new Date(), resolveTimeZone(existing.settings.prefs.timezone)));
-      persistLocal(existing, DEMO_KEY);
-      dataRef.current = existing;
-      setData(existing);
-      setReady(true);
+    if (opening === "demo") {
+      if (status) writeKey(MODE_KEY, "demo");
+      openDemo();
       return;
     }
+    if (opening === "saved" || opening === "unreachable") {
+      openSaved();
+      return;
+    }
+    writeKey(MODE_KEY, "production");
     setMode("production");
     modeRef.current = "production";
     const supabase = createClient();
@@ -168,28 +277,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
       return;
     }
-    const { data: sessionData } = await supabase.auth.getSession();
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     if (!sessionData.session) {
-      setReady(true);
+      if (sessionError) openSaved();
+      else setReady(true);
       return;
     }
+    const owner = readKey(OWNER_KEY);
+    if (owner && owner !== sessionData.session.user.id) {
+      clearDeviceCopy();
+      queuedRef.current = null;
+      loadedRef.current = false;
+      savedCopyRef.current = false;
+    }
+    writeKey(OWNER_KEY, sessionData.session.user.id);
     if (savingRef.current || queuedRef.current) {
       setReady(true);
+      if (!retryTimer.current) void flushRef.current();
       return;
     }
     const started = editEpoch.current;
-    const response = await apiSend("/api/data", "GET");
-    if (response.status === 503) {
-      setPaused(true);
-      loadedRef.current = false;
-      setCanWrite(false);
-      const cached = loadLocal(CACHE_KEY);
-      if (cached) {
-        const normalized = normalizeLifeData(cached);
-        dataRef.current = normalized;
-        setData(normalized);
+    const response = await apiSend("/api/data", "GET").catch(() => null);
+    if (!response || response.status >= 500 || response.status === 429) {
+      if (response?.status === 503 && !loadedRef.current && !readKey(CACHE_KEY)) {
+        setPaused(true);
+        setReady(true);
+        return;
       }
-      setReady(true);
+      openSaved();
       return;
     }
     if (!response.ok) {
@@ -200,20 +315,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const normalized = normalizeLifeData(cached);
         dataRef.current = normalized;
         setData(normalized);
-        setOffline(true);
-        setError("Couldn't load Life HQ. Showing the last saved copy. Changes stay paused until a full load succeeds.");
-      } else {
-        setError("Couldn't load Life HQ. Try again.");
       }
+      setError(response.status === 401
+        ? "You’ve been signed out. Sign in again to keep saving. Your last saved info is shown here."
+        : "Life HQ couldn’t open your account. Try again in a moment.");
       setReady(true);
       return;
     }
-    const payload = normalizeLifeData((await response.json()) as LifeData);
+    const payload = normalizeLifeData((await response.json().catch(() => null)) as LifeData);
     if (!payload || !Array.isArray(payload.tasks) || !payload.settings) {
-      loadedRef.current = false;
-      setCanWrite(false);
-      setError("Couldn't load Life HQ. The saved copy was left unchanged.");
-      setReady(true);
+      openSaved();
       return;
     }
     if (started !== editEpoch.current || savingRef.current || queuedRef.current) {
@@ -225,11 +336,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     visible.alerts = computeAlerts(visible, todayISO(new Date(), resolveTimeZone(visible.settings.prefs.timezone)));
     persistLocal(visible, CACHE_KEY);
     baselineRef.current = clone(payload);
-    dataRef.current = visible;
     loadedRef.current = true;
+    savedCopyRef.current = false;
+    show(visible);
     setCanWrite(true);
-    setData(visible);
     setPaused(false);
+    setUnreachable(false);
     setOffline(false);
     setError(null);
     setReady(true);
@@ -238,7 +350,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPending(true);
       void flush();
     }
-  }, [flush, persistLocal]);
+  }, [flush, openDemo, openSaved, persistLocal, show]);
+
+  const refresh = useCallback(() => {
+    refreshing.current ??= load().finally(() => {
+      refreshing.current = null;
+    });
+    return refreshing.current;
+  }, [load]);
+
+  useEffect(() => {
+    refreshRef.current = refresh;
+  }, [refresh]);
 
   useEffect(() => {
     const timerStart = window.setTimeout(() => {
@@ -246,7 +369,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }, 0);
     const onOnline = () => {
       setOffline(false);
-      void flush();
+      attemptRef.current = 0;
+      if (queuedRef.current) void flush();
+      else void refresh();
     };
     const onOffline = () => setOffline(true);
     const onHide = () => {
@@ -266,6 +391,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("pagehide", onHide);
       window.clearInterval(timer);
+      if (retryTimer.current) window.clearTimeout(retryTimer.current);
+      retryTimer.current = null;
     };
   }, [flush, refresh]);
 
@@ -324,9 +451,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       persistLocal(next, CACHE_KEY);
       const patch = diffLifeData(baseline, next);
       queuedRef.current = queuedRef.current ? mergePatches(queuedRef.current, patch) : patch;
-      localStorage.setItem(QUEUE_KEY, JSON.stringify(queuedRef.current));
+      writeKey(QUEUE_KEY, JSON.stringify(queuedRef.current));
       setPending(true);
-      void flush();
+      if (!retryTimer.current) void flush();
     },
     [flush, persistLocal],
   );
@@ -375,8 +502,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [flush]);
 
   const value = useMemo(
-    () => ({ ready, mode, blockedReason, data, offline, pending, paused, error, canWrite, update, replace, refresh, resetDemo, signOut }),
-    [ready, mode, blockedReason, data, offline, pending, paused, error, canWrite, update, replace, refresh, resetDemo, signOut],
+    () => ({ ready, mode, blockedReason, data, offline, pending, paused, unreachable, saveFailed, error, canWrite, update, replace, refresh, retrySave, resetDemo, signOut }),
+    [ready, mode, blockedReason, data, offline, pending, paused, unreachable, saveFailed, error, canWrite, update, replace, refresh, retrySave, resetDemo, signOut],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

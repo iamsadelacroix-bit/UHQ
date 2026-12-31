@@ -1698,3 +1698,19 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--brand-de
 .sc-sticker.star { right: 8px; bottom: 48px; width: 40px; }
 .quiet-add { margin-top: 10px; }
 .today-more { margin-top: 8px; }
+
+/* Saving and connection notes */
+.sync-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--gold-soft);
+  color: var(--gold-soft-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.sync-note button { min-height: 44px; flex-shrink: 0; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }

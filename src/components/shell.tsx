@@ -37,6 +37,7 @@ import { hubHref, hubName } from "@/lib/prefs";
 import { apiFetch } from "@/lib/api-client";
 import { useLife } from "@/lib/store";
 import { Button, Card, Field, Modal, inputClass } from "./ui";
+import { saveMessage } from "@/lib/sync";
 import { WelcomeTour } from "./welcome-tour";
 import { SmartAdd } from "./smart-add";
 
@@ -84,7 +85,7 @@ function navIcon(id: string, customIcon?: string) {
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { ready, mode, blockedReason, data, offline, pending, paused, error, canWrite, update } = useLife();
+  const { ready, mode, blockedReason, data, offline, pending, paused, unreachable, saveFailed, error, canWrite, update, retrySave } = useLife();
   const [quick, setQuick] = useState(false);
   const [quickDate, setQuickDate] = useState<string | null>(null);
   const [hubsOpen, setHubsOpen] = useState(false);
@@ -139,15 +140,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }, [ready, mode, canWrite, data.settings.setup_completed, pathname, router]);
 
   useEffect(() => {
-    if (!ready || mode !== "production" || !canWrite) return;
+    if (!ready || mode !== "production" || !canWrite || offline) return;
     if (pathname === "/consent" || pathname === "/sign-in") return;
     void apiFetch("/api/consent").then(async (response) => {
       if (!response.ok) return;
       const payload = await response.json();
       window.localStorage.setItem("lifehq.analytics.consent", payload.analytics_consent ? "1" : "0");
       if (!payload.current) router.replace("/consent");
-    });
-  }, [ready, mode, canWrite, pathname, router]);
+    }).catch(() => undefined);
+  }, [ready, mode, canWrite, offline, pathname, router]);
+
+  // Once the account is open, keep every main screen on the device so Life HQ opens without signal.
+  useEffect(() => {
+    if (!ready || !canWrite || offline || !("serviceWorker" in navigator)) return;
+    const timer = window.setTimeout(() => {
+      void navigator.serviceWorker.ready.then((registration) => registration.active?.postMessage({ type: "KEEP_PAGES" }));
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [ready, canWrite, offline]);
 
   const unreadBriefing = data.briefings.some((item) => !item.read_at);
   const cover = prefs?.design.cover;
@@ -171,11 +181,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto grid min-h-screen max-w-lg place-items-center p-6 text-center">
         <div>
           <h1 className="font-heading text-4xl">Life HQ is paused</h1>
-          <p className="mt-3 text-[var(--muted)]">Resume it from the Supabase dashboard. Your data is kept.</p>
+          <p className="mt-3 text-[var(--muted)]">Your account is resting and will be back soon. Your data is kept.</p>
+          <Button className="mt-4" onClick={retrySave}>Try again</Button>
         </div>
       </main>
     );
   }
+  if (unreachable) {
+    return (
+      <main className="mx-auto grid min-h-screen max-w-lg place-items-center p-6 text-center">
+        <div>
+          <h1 className="font-heading text-4xl">Can’t reach Life HQ</h1>
+          <p className="mt-3 text-[var(--muted)]">Check your connection. After you’ve opened your account once on this device, it opens without signal too.</p>
+          <Button className="mt-4" onClick={retrySave}>Try again</Button>
+        </div>
+      </main>
+    );
+  }
+  const saving = saveMessage({ offline, pending, failed: saveFailed });
 
   const showTour = mode === "production" && canWrite && data.settings.setup_completed && !prefs.welcomeTourSeen && pathname !== "/consent" && pathname !== "/setup";
 
@@ -244,9 +267,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <button className="text-[var(--muted)]" onClick={() => update((draft) => { draft.settings.install_hint_dismissed = true; })}>Dismiss</button>
             </p>
           ) : null}
-          {!canWrite && mode === "production" ? <p className="mb-3 text-sm" role="status">Changes are paused until a full load succeeds.</p> : null}
-          {offline ? <p className="mb-3 text-sm" role="status">Offline, showing saved copy{pending ? ". Waiting to sync." : "."}</p> : null}
-          {error ? <p className="mb-3 text-sm">{error}</p> : null}
+          {!canWrite && mode === "production" && !error ? <p className="sync-note" role="status">Changes are paused until a full load succeeds.</p> : null}
+          {saving && mode === "production" ? (
+            <div className="sync-note" role="status">
+              <span>{saving}</span>
+              <button type="button" onClick={retrySave}>Try now</button>
+            </div>
+          ) : null}
+          {error ? <p className="sync-note" role="alert">{error}</p> : null}
           {children}
         </div>
       </div>
@@ -439,7 +467,7 @@ function ResetNotice() {
       if (!response.ok) return;
       const payload = await response.json();
       setShow(Boolean(payload.reset));
-    });
+    }).catch(() => undefined);
   }, [mode]);
   if (!show) return null;
   return (
