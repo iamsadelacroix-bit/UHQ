@@ -532,6 +532,7 @@ export interface CoachPrefs {
   externalUrl: string;
   keySaved: boolean;
   acknowledged: boolean;
+  aiConsent: boolean;
 }
 
 export interface Prefs {

@@ -40,6 +40,7 @@ export function sampleData(today = todayISO()): LifeData {
     updated_at: stamp,
   };
   data.settings.prefs.coach.acknowledged = true;
+  data.settings.prefs.coach.aiConsent = true;
   data.settings.prefs.welcomeTourSeen = true;
   data.settings.prefs.design.look = "atelier";
   const shower = uid();

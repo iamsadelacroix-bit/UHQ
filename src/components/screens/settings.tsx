@@ -236,7 +236,6 @@ export function SettingsScreen() {
         {mode === "production" ? <AccountTools /> : null}
         {message ? <p className="text-sm">{message}</p> : null}
       </Card>
-      {mode === "production" ? <FamilyAdmin /> : null}
     </div>
   );
 }
@@ -244,7 +243,9 @@ export function SettingsScreen() {
 function GoogleConnect() {
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
-    void apiFetch("/api/family").then((response) => setAdmin(response.ok));
+    void apiFetch("/api/account/role").then(async (response) => {
+      if (response.ok) setAdmin(Boolean((await response.json()).admin));
+    });
   }, []);
   if (!admin) return <p className="text-sm text-[var(--muted)]">Gmail and Calendar stay with the admin account. Google requires app verification, and Gmail’s restricted access also needs a paid security assessment, before those connections can be offered to other people.</p>;
   return <a className="text-sm font-medium text-[var(--brand)]" href="/api/google/start">Connect Gmail and Calendar</a>;
@@ -278,17 +279,7 @@ function AccountTools() {
 function AccountDelete() {
   const [open, setOpen] = useState(false);
   const [understood, setUnderstood] = useState(false);
-  const [adminBlocked, setAdminBlocked] = useState(false);
   const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    void apiFetch("/api/family").then(async (response) => {
-      if (!response.ok) return;
-      const payload = await response.json();
-      const others = (payload.members ?? []).filter((member: { status: string; role: string }) => member.status === "active" && member.role !== "admin");
-      setAdminBlocked(others.length > 0);
-    });
-  }, []);
 
   async function downloadExport() {
     const response = await apiFetch("/api/account/export?kind=json");
@@ -318,63 +309,14 @@ function AccountDelete() {
     <div className="grid gap-2 rounded-2xl border border-[var(--line)] p-3">
       <p className="text-sm">Download a copy of this account first if you want to keep your records. Deletion is permanent and removes the sign-in and the stored data.</p>
       <Button variant="ghost" onClick={() => void downloadExport()}>Download JSON backup</Button>
-      {adminBlocked ? <p className="text-sm">Transfer admin to another family member before deleting this account.</p> : null}
       <label className="flex items-start gap-2 text-sm">
         <input className="mt-1" type="checkbox" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} />
         <span>I understand this permanently deletes this account and all of its data.</span>
       </label>
-      <Button variant="danger" disabled={!understood || adminBlocked} onClick={() => void remove()}>Delete account permanently</Button>
+      <Button variant="danger" disabled={!understood} onClick={() => void remove()}>Delete account permanently</Button>
       <Button variant="ghost" onClick={() => { setOpen(false); setUnderstood(false); }}>Keep my account</Button>
       {message ? <p className="text-sm" role="status">{message}</p> : null}
     </div>
   );
 }
 
-function FamilyAdmin() {
-  const [allowed, setAllowed] = useState(false);
-  const [family, setFamily] = useState<{ id: string } | null>(null);
-  const [members, setMembers] = useState<{ user_id: string; email: string; role: string; status: string }[]>([]);
-  const [invites, setInvites] = useState<{ id: string; label: string; revoked_at: string | null; used_at: string | null }[]>([]);
-  const [invite, setInvite] = useState("");
-  const [reset, setReset] = useState("");
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    void apiFetch("/api/family").then(async (response) => {
-      if (!response.ok) return;
-      const payload = await response.json();
-      setAllowed(true);
-      setFamily(payload.family ?? null);
-      setMembers(payload.members ?? []);
-      setInvites(payload.invites ?? []);
-    });
-  }, [invite, tick]);
-  if (!allowed) return null;
-  return (
-    <Card className="mt-4 grid gap-3">
-      <h2 className="font-heading text-xl">Family</h2>
-      <p className="text-sm text-[var(--muted)]">A family group is optional. Invites and reset codes are shown once. The admin cannot open another person’s Life HQ data. A reset code can sign in as that member, so only issue one when they ask.</p>
-      {!family ? <Button onClick={() => void apiFetch("/api/family", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "create" }) }).then(() => setTick((value) => value + 1))}>Create family group</Button> : null}
-      {family ? <Button onClick={() => void apiFetch("/api/family", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "invite", label: "Family" }) }).then((response) => response.json()).then((payload) => setInvite(payload.code ?? ""))}>Create invite</Button> : null}
-      {invite ? <p className="text-sm">Invite code: {invite}</p> : null}
-      {invites.map((item) => (
-        <p key={item.id} className="flex items-center justify-between gap-2 text-sm">
-          <span>{item.label || "Invite"} · {item.used_at ? "used" : item.revoked_at ? "revoked" : "open"}</span>
-          {!item.used_at && !item.revoked_at ? <button className="text-[var(--brand)]" onClick={() => void apiFetch("/api/family", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "revoke", id: item.id }) }).then(() => setInvites((current) => current.map((row) => row.id === item.id ? { ...row, revoked_at: new Date().toISOString() } : row)))}>Revoke</button> : null}
-        </p>
-      ))}
-      {members.map((member) => (
-        <div key={member.user_id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>{member.email} · {member.role} · {member.status}</span>
-          {member.role !== "admin" && member.status === "active" ? (
-            <span className="flex gap-2">
-              <button className="text-[var(--brand)]" onClick={() => void apiFetch("/api/family", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset", user_id: member.user_id }) }).then((response) => response.json()).then((payload) => setReset(payload.code ?? ""))}>Reset code</button>
-              <button className="text-[var(--brand)]" onClick={() => void apiFetch("/api/family", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "transfer", user_id: member.user_id }) }).then(() => window.location.reload())}>Make admin</button>
-              <button onClick={() => void apiFetch("/api/family", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "remove", user_id: member.user_id }) })}>Remove</button>
-            </span>
-          ) : null}
-        </div>
-      ))}
-      {reset ? <p className="text-sm">Reset code: {reset}</p> : null}
-    </Card>
-  );
-}

@@ -45,7 +45,7 @@ export default function ForgotPage() {
         {mode === "demo" ? <p className="text-sm">Demo mode has no password. Continue from the sign-in screen.</p> : null}
         {mode === "production" ? (
           <>
-            <p className="text-sm text-[var(--muted)]">Life HQ emails a reset link through Supabase. Open the link in this same browser. If you joined a family group and the email does not arrive, the family admin can issue a reset code.</p>
+            <p className="text-sm text-[var(--muted)]">Life HQ emails a reset link through Supabase. Open the link in this same browser. If it does not arrive, check your spam folder.</p>
             <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); void send(); }}>
               <Field label="Email"><input className={inputClass} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} /></Field>
               <Turnstile onToken={onToken} />
@@ -54,7 +54,6 @@ export default function ForgotPage() {
           </>
         ) : null}
         {message ? <p className={`text-sm ${sent ? "text-[var(--ink)]" : ""}`} role="status">{message}</p> : null}
-        <a className="text-center text-sm font-medium text-[var(--brand)]" href="/reset">Use an admin reset code</a>
         <a className="text-center text-sm text-[var(--muted)]" href="/sign-in">Back to sign in</a>
         <LegalLinks />
       </Card>

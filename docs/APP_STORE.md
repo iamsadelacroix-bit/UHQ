@@ -39,7 +39,7 @@ Answers below follow the current data flows.
 
 - Supabase stores accounts and Life HQ records.
 - Vercel hosts the app.
-- Groq receives a coach message and the Life HQ context the person allowed, only when they ask the coach.
+- Anthropic receives a coach message and the Life HQ context the person allowed, only when they ask the coach.
 - PostHog receives anonymous usage and errors only after consent.
 - Google is used only if the admin connects Gmail or Calendar, or if Google sign-in is turned on.
 
@@ -73,11 +73,11 @@ Required screens: sign-in with legal links, Today, Planner, Wellness, Money, Coa
 
 Create a confirmed review account on production. Do not put the owner password in review notes.
 
-- Demo account: a public account created at `/sign-up`, then confirmed by email. An invite is optional.
+- Demo account: a public account created at `/sign-up`, then confirmed by email.
 - Sign-in: email and password on the sign-in screen. No purchase.
 - The reviewer can open Privacy, Terms, and Support without signing in.
 - Anyone 13 or older can register. Each account stays private.
-- Account deletion and data export are in Settings. The family admin must transfer admin first if other members remain in that family group.
+- Account deletion and data export are in Settings.
 - Coach is labeled AI. A reply can be reported. Crisis topics show 988 and local emergency services.
 - Contact: the `SUPPORT_EMAIL` address shown on `/support`.
 

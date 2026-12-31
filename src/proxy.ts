@@ -19,7 +19,6 @@ export function proxy(request: NextRequest) {
     path.startsWith("/join") ||
     path.startsWith("/sign-up") ||
     path.startsWith("/verified") ||
-    path.startsWith("/reset") ||
     path.startsWith("/forgot") ||
     path.startsWith("/update-password") ||
     path.startsWith("/privacy") ||

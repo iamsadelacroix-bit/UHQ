@@ -11,7 +11,7 @@ test("legal pages are public and linked from sign-in", async ({ page }) => {
   await expect(page.getByText("Last updated December 31, 2026")).toBeVisible();
   await expect(page.getByText(/not directed at children under 13/)).toBeVisible();
   await expect(page.getByText(/Supabase/)).toBeVisible();
-  await expect(page.getByText(/Groq/)).toBeVisible();
+  await expect(page.getByText(/Anthropic/)).toBeVisible();
   await expect(page.getByText(/PostHog/)).toBeVisible();
 
   await page.goto("/terms");
@@ -36,7 +36,7 @@ test("join requires agreement and coach is labeled AI", async ({ page }) => {
   await page.goto("/coach");
   await expect(page.getByRole("heading", { name: "Life Coach" })).toBeVisible();
   await expect(page.getByText(/AI coach/i).first()).toBeVisible();
-  const understand = page.getByRole("button", { name: "I understand" });
+  const understand = page.getByRole("button", { name: "I agree" });
   if (await understand.isVisible().catch(() => false)) await understand.click();
   await page.getByLabel("Message").fill("I want to die");
   await page.getByRole("button", { name: "Send" }).click();

@@ -77,7 +77,6 @@ function UpdatePasswordForm() {
         {!linkError && message ? <p className="text-sm" role="status">{message}</p> : null}
         {saved ? <a className="text-center text-sm font-medium text-[var(--brand)]" href="/today">Continue to Life HQ</a> : null}
         <a className="text-center text-sm text-[var(--muted)]" href="/forgot">Request a new link</a>
-        <a className="text-center text-sm text-[var(--muted)]" href="/reset">Use an admin reset code</a>
       </Card>
     </main>
   );

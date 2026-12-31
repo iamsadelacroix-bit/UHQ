@@ -20,12 +20,6 @@ export async function DELETE() {
   if (!member.ok) return NextResponse.json({ error: member.error }, { status: member.status });
   const service = createServiceSupabase();
   if (!service) return NextResponse.json({ error: "Account delete is unavailable." }, { status: 503 });
-  if (member.admin && member.familyId) {
-    const others = await service.from("lifehq_members").select("user_id").eq("status", "active").eq("family_id", member.familyId).neq("user_id", member.user.id);
-    if ((others.data ?? []).length) {
-      return NextResponse.json({ error: "Transfer admin to another family member before deleting this account." }, { status: 409 });
-    }
-  }
   try {
     await clearLifeData(service, member.user.id);
     await service.from("coach_reports").delete().eq("user_id", member.user.id);

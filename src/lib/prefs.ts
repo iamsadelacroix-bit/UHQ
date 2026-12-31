@@ -218,6 +218,7 @@ export function defaultPrefs(): Prefs {
       externalUrl: "",
       keySaved: false,
       acknowledged: false,
+      aiConsent: false,
     },
     habits: [],
     habitLogs: [],

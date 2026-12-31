@@ -15,9 +15,9 @@ export default function PrivacyPage() {
       <h2 className="font-heading text-2xl">Where it is stored</h2>
       <p>Production data is stored in Supabase. The app is hosted on Vercel. Demo mode keeps sample data only in the browser on that device. Each signed-in account can read only its own records.</p>
       <h2 className="font-heading text-2xl">Third parties</h2>
-      <p>Groq receives a coach message and the Life HQ context you allowed, only when you ask the coach a question. PostHog receives anonymous usage and error reports only after you turn analytics on. PostHog does not start before that consent, and Life HQ does not track you across other companies’ apps or websites. Cloudflare Turnstile may check that a sign-up, sign-in, or password reset is not automated. Google is used only if the admin connects Gmail or Calendar, or if Google sign-in is turned on.</p>
+      <p>Anthropic, which makes the Claude AI model, receives a coach message and the Life HQ context you allowed, only when you ask the coach a question. PostHog receives anonymous usage and error reports only after you turn analytics on. PostHog does not start before that consent, and Life HQ does not track you across other companies’ apps or websites. Cloudflare Turnstile may check that a sign-up, sign-in, or password reset is not automated. Google is used only if the admin connects Gmail or Calendar, or if Google sign-in is turned on.</p>
       <h2 className="font-heading text-2xl">Retention, export, and deletion</h2>
-      <p>Records stay until you delete them or delete the account. Settings can download your data and permanently delete the account, the sign-in, and the stored records. If you are the family admin and other members remain in that family group, transfer admin before deleting the account.</p>
+      <p>Records stay until you delete them or delete the account. Settings can download your data and permanently delete the account, the sign-in, and the stored records.</p>
       <h2 className="font-heading text-2xl">Your rights</h2>
       <p>You can ask to access, correct, export, or delete your personal data, and you can opt out of analytics. California and GDPR-style requests can be sent to the support contact. Life HQ does not sell personal data.</p>
       <h2 className="font-heading text-2xl">Children</h2>

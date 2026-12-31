@@ -5,7 +5,6 @@ import { captchaRejected, captchaTokenFrom } from "@/lib/captcha";
 import { productionReady, requestOrigin, supabasePublicConfigured } from "@/lib/config";
 import { LEGAL_VERSION } from "@/lib/legal";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { hashToken } from "@/lib/tokens";
 import { createServerSupabase, createServiceSupabase } from "@/lib/supabase/server";
 
 async function emailTaken(email: string): Promise<boolean> {
@@ -32,7 +31,6 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  const code = typeof body?.code === "string" ? body.code.trim() : "";
   const captchaToken = captchaTokenFrom(body);
   if (!email.includes("@") || password.length < 8) {
     return NextResponse.json({ error: "Email and a password of at least 8 characters are required." }, { status: 400 });
@@ -45,18 +43,6 @@ export async function POST(request: Request) {
   }
   const service = createServiceSupabase();
   if (!service) return NextResponse.json({ error: "Sign-up is unavailable." }, { status: 503 });
-
-  let pendingInviteId = "";
-  if (code) {
-    const invite = await service.from("lifehq_invites").select("*").eq("code_hash", hashToken(code)).maybeSingle();
-    if (!invite.data || invite.data.revoked_at || invite.data.used_at) {
-      return NextResponse.json({ error: "That invite is not valid." }, { status: 403 });
-    }
-    if (invite.data.expires_at && new Date(invite.data.expires_at).getTime() < Date.now()) {
-      return NextResponse.json({ error: "That invite has expired." }, { status: 403 });
-    }
-    pendingInviteId = String(invite.data.id);
-  }
 
   if (await emailTaken(email)) {
     return NextResponse.json({ error: signupErrorMessage("already registered") }, { status: 409 });
@@ -74,7 +60,6 @@ export async function POST(request: Request) {
         terms_version: LEGAL_VERSION,
         privacy_version: LEGAL_VERSION,
         consented_at: new Date().toISOString(),
-        pending_invite_id: pendingInviteId || undefined,
       },
     },
   });

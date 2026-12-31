@@ -627,11 +627,11 @@ export function CoachScreen() {
           span: "full",
           node: (
             <Card className="flex min-h-[20rem] flex-col gap-3 md:min-h-[28rem]">
-              {!prefs.acknowledged ? (
+              {!prefs.aiConsent ? (
                 <div className="grid gap-3">
-                  <p className="text-sm text-[var(--muted)]">{COACH_DISCLAIMER} Coach can look at the parts of Life HQ you allow.</p>
+                  <p className="text-sm text-[var(--muted)]">{COACH_DISCLAIMER} Coach can look at the parts of Life HQ you allow. When you send a message, it and that information go to Anthropic, the company that makes the Claude AI. <a className="text-[var(--brand)]" href="/privacy">Privacy Policy</a></p>
                   <p className="text-sm text-[var(--muted)]">{CRISIS_REPLY}</p>
-                  <Button onClick={() => update((draft) => { draft.settings.prefs.coach.acknowledged = true; })}>I understand</Button>
+                  <Button onClick={() => update((draft) => { draft.settings.prefs.coach.aiConsent = true; })}>I agree</Button>
                 </div>
               ) : (
                 <>
@@ -656,7 +656,7 @@ export function CoachScreen() {
                       ))}
                       {mode === "production" ? (
                         <div className="grid gap-2">
-                          <Field label="Coach key"><input className={inputClass} type="password" value={key} onChange={(e) => setKey(e.target.value)} /></Field>
+                          <Field label="Claude API key"><input className={inputClass} type="password" value={key} onChange={(e) => setKey(e.target.value)} /></Field>
                           <Button variant="soft" onClick={() => void apiSend("/api/coach/key", "POST", { key }).then(() => update((draft) => { draft.settings.prefs.coach.keySaved = true; setKey(""); }))}>Save key</Button>
                         </div>
                       ) : <p className="text-[var(--muted)]">Demo coach stays on this device.</p>}

@@ -52,8 +52,6 @@ export async function ensureMember(user: User): Promise<{ ok: true; member: Memb
     return { ok: false, status: 500, error: "Could not finish sign-up." };
   }
 
-  const inviteId = typeof meta.pending_invite_id === "string" ? meta.pending_invite_id : "";
-  if (inviteId) await joinFamilyFromInvite(user.id, inviteId);
   const fresh = await service.from("lifehq_members").select("user_id, email, role, status, family_id, welcomed_at").eq("user_id", user.id).maybeSingle();
   const member = (fresh.data ?? inserted.data) as MemberRow & { welcomed_at?: string | null };
   await maybeSendWelcome(member.user_id, member.email, member.welcomed_at ?? null);
@@ -73,16 +71,3 @@ async function maybeSendWelcome(userId: string, email: string, welcomedAt: strin
   }
 }
 
-async function joinFamilyFromInvite(userId: string, inviteId: string) {
-  const service = createServiceSupabase();
-  if (!service) return;
-  const invite = await service.from("lifehq_invites").select("*").eq("id", inviteId).maybeSingle();
-  if (!invite.data || invite.data.revoked_at || invite.data.used_at || !invite.data.family_id) return;
-  if (invite.data.expires_at && new Date(invite.data.expires_at).getTime() < Date.now()) return;
-  await service.from("lifehq_invites").update({ used_by: userId, used_at: new Date().toISOString() }).eq("id", inviteId).is("used_at", null);
-  const claimed = await service.from("lifehq_invites").select("used_by").eq("id", inviteId).maybeSingle();
-  if (claimed.data?.used_by !== userId) return;
-  const member = await service.from("lifehq_members").select("role").eq("user_id", userId).maybeSingle();
-  if (!member.data || member.data.role === "admin") return;
-  await service.from("lifehq_members").update({ family_id: invite.data.family_id }).eq("user_id", userId);
-}

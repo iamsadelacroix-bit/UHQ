@@ -104,7 +104,7 @@ export function SignInScreen() {
       <Card className="w-full">
         <img src="/icons/icon-192.png" alt="" className="mx-auto h-16 w-16 rounded-3xl" />
         <h1 className="font-heading mt-4 text-center text-4xl">Life HQ</h1>
-        <p className="mt-2 text-center text-sm text-[var(--muted)]">A private dashboard for your own account. Sign in here so the home-screen app stays in this window.</p>
+        <p className="mt-2 text-center text-sm text-[var(--muted)]">Your tasks, plans, money notes and wellness check-ins in one private place.</p>
         {mode === "blocked" ? <p className="mt-4 text-sm">{reason}</p> : null}
         {mode === "demo" ? (
           <Button className="mt-6 w-full" onClick={() => router.push("/today")}>Continue in demo</Button>
@@ -125,7 +125,6 @@ export function SignInScreen() {
             {googleSignIn ? <Button type="button" variant="ghost" className="w-full" onClick={() => void google()}>Continue with Google</Button> : null}
             <a className="text-center text-sm font-medium text-[var(--brand)]" href="/sign-up">Create an account</a>
             <a className="text-center text-sm font-medium text-[var(--brand)]" href="/forgot">Forgot password?</a>
-            <a className="text-center text-sm text-[var(--muted)]" href="/reset">Reset password with a code</a>
           </form>
         ) : null}
         {message ? <p className="mt-3 text-sm" role={needsVerify ? "alert" : "status"}>{message}</p> : null}

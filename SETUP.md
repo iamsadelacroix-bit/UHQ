@@ -1,6 +1,6 @@
 # Life HQ setup
 
-This guide is for putting Life HQ on the internet. Anyone 13 or older can create a private account. A family invite is optional. You can preview the app first with no accounts: open it locally and use **Continue in demo**. Demo data is invented and stays on that device.
+This guide is for putting Life HQ on the internet. Anyone 13 or older can create a private account. You can preview the app first with no accounts: open it locally and use **Continue in demo**. Demo data is invented and stays on that device.
 
 Life HQ is meant for Vercel's free Hobby plan. Do not turn on paid add-ons or paid AI. PostHog is optional and stays off unless its public env vars are set.
 
@@ -124,7 +124,7 @@ Gmail and Google Calendar stay on the admin account. A Google app in Testing can
 | `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client secret |
 | `GOOGLE_REDIRECT_URI` | Optional `https://YOUR-APP.vercel.app/api/google/callback` |
 | `NEXT_PUBLIC_GOOGLE_SIGNIN` | Set to `1` only if the Google button should appear |
-| `GROQ_API_KEY` | Optional free Groq key for Coach. Each account is limited to 15 coach replies a day, and the shared key is limited to 80 a day. |
+| `ANTHROPIC_API_KEY` | Claude API key for Coach (paid, billed by usage). Each account is limited to 15 coach replies a day, and the shared key is limited to 80 a day. |
 | `CRON_SECRET` | Long random string. Vercel cron sends it automatically if the name matches. The GitHub keep-alive workflow uses the same secret |
 | `NEXT_PUBLIC_POSTHOG_KEY` | Optional PostHog project key. Leave unset to keep analytics off |
 | `NEXT_PUBLIC_POSTHOG_HOST` | Optional PostHog host, such as `https://us.i.posthog.com` |
@@ -141,7 +141,7 @@ Gmail and Google Calendar stay on the admin account. A Google app in Testing can
 
 If Supabase is configured and `OWNER_EMAIL` is missing, Life HQ stays closed. That is intentional.
 
-Only `NEXT_PUBLIC_SUPABASE_URL` and the anon or publishable key belong in the browser. The service role key, Groq key, cron secret, and encryption key stay on the server. After `npm run build`, run `npm run check:secrets` to confirm the client bundle does not contain those secrets and that production browser source maps are off.
+Only `NEXT_PUBLIC_SUPABASE_URL` and the anon or publishable key belong in the browser. The service role key, Claude API key, cron secret, and encryption key stay on the server. After `npm run build`, run `npm run check:secrets` to confirm the client bundle does not contain those secrets and that production browser source maps are off.
 
 Coach replies, admin actions, imports, exports, restores, and the keep-alive query run only in server route handlers. Every public table uses row level security.
 
