@@ -3,15 +3,18 @@
 import Link from "next/link";
 import { Check, ChevronRight, Coffee, Droplet, Pencil, Sparkles, Sun, Wallet } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { addDays, formatClock, formatShort, formatTime, greeting, minutesUntil, nowTime, todayISO } from "@/lib/dates";
+import { addDays, formatClock, formatShort, formatTime, greeting, minutesUntil, nowTime, timeToMinutes, todayISO } from "@/lib/dates";
 import { useClock } from "@/lib/clock";
 import { checkinStreak } from "@/lib/habits";
 import { nowIso, uid } from "@/lib/ids";
 import { beautyDueSoon, careThisWeek } from "@/lib/life";
+import { daySchedule, endMinutes, itemHref } from "@/lib/day";
 import { mealTypeForClock } from "@/lib/meals";
-import { formatMoney, nextPayday, safeToSpend } from "@/lib/money";
+import { formatMoney, nextPayday, parseAmount, safeToSpend } from "@/lib/money";
 import { useLife } from "@/lib/store";
+import { toggleTask as toggleTaskIn } from "@/lib/tasks";
 import type { Meal, MealType } from "@/lib/types";
+import { DaySheet } from "../day-sheet";
 import { HabitTiles } from "../habits";
 import { StickerLayer } from "../stickers";
 import { Button, Field, Modal, inputClass } from "../ui";
@@ -44,9 +47,9 @@ function splitCountdown(start: string | null | undefined, clock: string) {
   return { hours: Math.floor(mins / 60), minutes: mins % 60 };
 }
 
-function itemHref(kind: "event" | "task" | "appointment", id: string, date: string) {
-  if (kind === "appointment") return `/appointments?item=${encodeURIComponent(id)}`;
-  return `/planner?date=${encodeURIComponent(date)}&item=${encodeURIComponent(id)}`;
+function untilTomorrow(start: string, clock: string) {
+  const mins = 24 * 60 + (minutesUntil(start, clock) ?? 0);
+  return { hours: Math.floor(mins / 60), minutes: mins % 60 };
 }
 
 export function TodayScreen() {
@@ -59,14 +62,9 @@ export function TodayScreen() {
   const look = data.settings.prefs.design.look;
   const midnight = look === "midnight";
   const scrapbook = look === "stickers";
-  const events = data.calendar_events.filter((event) => event.date === today).sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
-  const timed = [
-    ...events.map((event) => ({ id: event.id, title: event.title, start: event.start, end: event.end, place: event.location || "On your calendar", kind: "event" as const })),
-    ...data.tasks.filter((task) => !task.done && task.date === today && task.start).map((task) => ({ id: task.id, title: task.title, start: task.start, end: task.end, place: task.notes || "On today’s list", kind: "task" as const })),
-    ...data.appointments.filter((item) => item.date === today).map((item) => ({ id: item.id, title: item.title, start: item.start, end: item.end, place: item.place || item.kind, kind: "appointment" as const })),
-  ].sort((a, b) => (a.start ?? "99:99").localeCompare(b.start ?? "99:99"));
-  const current = timed.find((item) => item.start && item.end && item.start <= clock && clock < item.end) ?? null;
-  const upcoming = timed.filter((item) => (item.start ?? "99:99") > clock);
+  const schedule = daySchedule(data, today, clock);
+  const upcoming = schedule.later.filter((item) => !item.done);
+  const current = schedule.now.at(-1) ?? null;
   const next = current ?? upcoming[0] ?? null;
   const later = current ? upcoming[0] : upcoming[1] ?? null;
   const tomorrow = addDays(today, 1);
@@ -97,10 +95,12 @@ export function TodayScreen() {
   const latestBriefing = [...data.briefings].sort((a, b) => `${b.date}${b.updated_at}`.localeCompare(`${a.date}${a.updated_at}`))[0] ?? null;
   const briefingPreview = latestBriefing?.generated_text.split("\n").filter(Boolean).slice(0, 2).join(" ") ?? "";
   const checking = data.accounts.find((account) => account.type === "checking");
+  const [dayOpen, setDayOpen] = useState(false);
   const [moodOpen, setMoodOpen] = useState(false);
   const [spendOpen, setSpendOpen] = useState(false);
-  const [spendAmount, setSpendAmount] = useState("6.50");
-  const [spendNote, setSpendNote] = useState("Quick spend");
+  const [spendAmount, setSpendAmount] = useState("");
+  const [spendNote, setSpendNote] = useState("");
+  const [spendProblem, setSpendProblem] = useState("");
   const [editingSpend, setEditingSpend] = useState<string | null>(null);
   const [mealOpen, setMealOpen] = useState(false);
   const [mealText, setMealText] = useState("");
@@ -131,10 +131,9 @@ export function TodayScreen() {
   ].filter(Boolean).join(" · ");
 
   const heroState = current ? "now" : next ? "next" : "clear";
-  const countdownTarget = current?.end ?? next?.start ?? tomorrowItems[0]?.start ?? null;
-  const parts = countdownTarget ? splitCountdown(countdownTarget, current || next ? clock : "00:00") : null;
-  const clearWait = !next && tomorrowItems[0]?.start ? splitCountdown(tomorrowItems[0].start, clock) : parts;
-  const nextHref = next ? itemHref(next.kind, next.id, today) : `/planner?date=${today}`;
+  const minutesLeft = current ? Math.max(0, endMinutes(current) - (timeToMinutes(clock) ?? 0)) : 0;
+  const parts = current ? { hours: Math.floor(minutesLeft / 60), minutes: minutesLeft % 60 } : next ? splitCountdown(next.start, clock) : null;
+  const clearWait = !next && tomorrowItems[0]?.start ? untilTomorrow(tomorrowItems[0].start, clock) : null;
 
   function showUndo(label: string, restore: () => void) {
     setToast("");
@@ -142,12 +141,7 @@ export function TodayScreen() {
   }
 
   function toggleTask(id: string) {
-    update((draft) => {
-      const item = draft.tasks.find((row) => row.id === id);
-      if (!item) return;
-      item.done = !item.done;
-      item.completed_at = item.done ? new Date().toISOString() : null;
-    });
+    update((draft) => toggleTaskIn(draft, id, today));
   }
 
   function addWater() {
@@ -255,14 +249,15 @@ export function TodayScreen() {
   function openSpend(id?: string) {
     const row = id ? data.transactions.find((item) => item.id === id) : null;
     setEditingSpend(row?.id ?? null);
-    setSpendAmount(row ? String(Math.abs(row.amount)) : "6.50");
-    setSpendNote(row?.description ?? "Quick spend");
+    setSpendAmount(row ? String(Math.abs(row.amount)) : "");
+    setSpendNote(row?.description ?? "");
     setSpendOpen(true);
   }
 
   function logSpend() {
-    const amount = Math.abs(Number(spendAmount) || 0);
-    if (!amount) return;
+    const amount = parseAmount(spendAmount);
+    if (!amount) return setSpendProblem("Type the amount you spent, like 12.50.");
+    setSpendProblem("");
     if (editingSpend) {
       const id = editingSpend;
       update((draft) => {
@@ -314,7 +309,8 @@ export function TodayScreen() {
   }
 
   const hero = (
-    <Link href={nextHref} className={`${midnight ? "mn-hero" : scrapbook ? "sc-hero" : "next-hero"} dash-card press${wide && !midnight && !scrapbook ? " desk-hero" : ""}`} data-state={heroState} aria-label={next ? `Open ${next.title}` : "Open Planner"}>
+    <section className={`${midnight ? "mn-hero" : scrapbook ? "sc-hero" : "next-hero"} dash-card press${wide && !midnight && !scrapbook ? " desk-hero" : ""}`} data-state={heroState}>
+      <button type="button" className="hero-tap" aria-label="See your whole day" aria-haspopup="dialog" onClick={() => setDayOpen(true)} />
       {scrapbook ? (
         <>
           <span className="sc-sticker bow" aria-hidden="true"><ScrapSticker kind="bow" /></span>
@@ -357,10 +353,10 @@ export function TodayScreen() {
           <span className="later-dot" />
           <span>{later ? `Later · ${later.title}` : tomorrowItems[0] ? `Tomorrow · ${tomorrowItems[0].title}` : "Nothing else timed"}</span>
           <span className="num">{later?.start ? formatTime(later.start) : tomorrowItems[0]?.start ? formatTime(tomorrowItems[0].start) : ""}</span>
-          <ChevronRight className="dash-chevron" size={16} aria-hidden />
         </div>
+        <p className="hero-more">See your whole day <ChevronRight size={16} aria-hidden /></p>
       </div>
-    </Link>
+    </section>
   );
 
   const briefingHref = latestBriefing ? `/briefings?item=${encodeURIComponent(latestBriefing.id)}` : "/briefings";
@@ -590,7 +586,7 @@ export function TodayScreen() {
               <div className="desk-line"><span>Bills in 3 days</span><span>{billsSoon.length}</span></div>
             </Link>
             <div className="desk-panel">
-              <Link href="/vision" className="sec-head dash-head press" aria-label="Open Vision"><h2 className="sec-title sm">Vision 2027</h2><span className="sec-meta dash-affordance">Open <ChevronRight size={14} aria-hidden /></span></Link>
+              <Link href="/vision" className="sec-head dash-head press" aria-label="Open Vision"><h2 className="sec-title sm">Vision {today.slice(0, 4)}</h2><span className="sec-meta dash-affordance">Open <ChevronRight size={14} aria-hidden /></span></Link>
               {goals.length ? goals.map((goal) => {
                 const pct = goal.target_value ? Math.min(100, Math.round((goal.progress_value / goal.target_value) * 100)) : 0;
                 return <Link key={goal.id} href={`/vision?item=${goal.id}`} className="mt-2 dash-row press block"><div className="flex justify-between text-sm font-semibold"><span>{goal.title}</span><span>{pct}% <ChevronRight size={14} aria-hidden /></span></div><div className="bar-track mt-1"><div className="bar-fill sage" style={{ width: `${pct}%` }} /></div></Link>;
@@ -612,6 +608,7 @@ export function TodayScreen() {
 
       {editing ? <p className="mt-3 text-sm text-[var(--ink-muted)]">Drag stickers after adding them from a hub page. Today keeps the live dashboard in place.</p> : null}
       {undo ? <div className="lhq-toast" role="status"><span>{undo.label}</span><button type="button" onClick={() => { undo.restore(); setUndo(null); }}>Undo</button></div> : toast ? <div className="lhq-toast" role="status">{toast}</div> : null}
+      <DaySheet open={dayOpen} onClose={() => setDayOpen(false)} date={today} schedule={schedule} onToggleTask={toggleTask} />
       <Modal title={editingMeal ? "Edit meal" : "Log a meal"} open={mealOpen} onClose={() => setMealOpen(false)}>
         <div className="grid gap-3">
           <Field label="What you ate"><input className={inputClass} aria-label="What you ate" placeholder="Chick-fil-A meal, McDonald's meal, or salmon and rice" value={mealText} onChange={(event) => setMealText(event.target.value)} /></Field>
@@ -644,8 +641,9 @@ export function TodayScreen() {
       </Modal>
       <Modal title={editingSpend ? "Edit spend" : "Log a spend"} open={spendOpen} onClose={() => setSpendOpen(false)}>
         <div className="grid gap-3">
-          <Field label="Amount"><input className={inputClass} value={spendAmount} onChange={(event) => setSpendAmount(event.target.value)} /></Field>
+          <Field label="Amount"><input className={inputClass} autoFocus inputMode="decimal" placeholder="0.00" value={spendAmount} onChange={(event) => setSpendAmount(event.target.value)} /></Field>
           <Field label="What it was"><input className={inputClass} value={spendNote} onChange={(event) => setSpendNote(event.target.value)} /></Field>
+          {spendProblem ? <p className="text-sm font-semibold text-[var(--danger)]" role="alert">{spendProblem}</p> : null}
           <Button onClick={logSpend}>Save spend</Button>
         </div>
       </Modal>

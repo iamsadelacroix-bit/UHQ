@@ -27,11 +27,10 @@ import {
   Clock3,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { todayISO, nowTime } from "@/lib/dates";
+import { todayISO } from "@/lib/dates";
 import { isStandalone } from "@/lib/install";
 import { captureInstallPrompt } from "@/lib/install-prompt";
 import { InstallLifeHQ } from "./install-life-hq";
-import { useClock } from "@/lib/clock";
 import { uid, nowIso } from "@/lib/ids";
 import { hubHref, hubName } from "@/lib/prefs";
 import { apiFetch } from "@/lib/api-client";
@@ -39,7 +38,7 @@ import { useLife } from "@/lib/store";
 import { Button, Card, Field, Modal, inputClass } from "./ui";
 import { saveMessage } from "@/lib/sync";
 import { WelcomeTour } from "./welcome-tour";
-import { SmartAdd } from "./smart-add";
+import { QuickAdd } from "./quick-add";
 
 const ICONS = {
   today: Home,
@@ -88,6 +87,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { ready, mode, blockedReason, data, offline, pending, paused, unreachable, saveFailed, error, canWrite, update, retrySave } = useLife();
   const [quick, setQuick] = useState(false);
   const [quickDate, setQuickDate] = useState<string | null>(null);
+  const [added, setAdded] = useState("");
   const [hubsOpen, setHubsOpen] = useState(false);
   const [hubsPath, setHubsPath] = useState(pathname);
   if (pathname !== hubsPath) {
@@ -131,6 +131,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
       stopInstall();
     };
   }, []);
+
+  useEffect(() => {
+    if (!added) return;
+    const timer = window.setTimeout(() => setAdded(""), 2600);
+    return () => window.clearTimeout(timer);
+  }, [added]);
 
   useEffect(() => {
     if (!ready) return;
@@ -305,12 +311,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <Link href="/misc" className="sr-only" aria-label="Open brain dump">Brain dump</Link>
-      <button className="sr-only" aria-label="Quick add" onClick={() => { setQuickDate(null); setQuick(true); }}>Quick add</button>
+      <button type="button" className={`add-fab press md:hidden ${hubsOpen ? "hidden" : ""}`} aria-label="Quick add" onClick={() => { setQuickDate(null); setQuick(true); }}><Plus size={28} aria-hidden /></button>
+      {added ? <div className="lhq-toast" role="status">{added}</div> : null}
 
       {hubsOpen ? <HubsSheet onClose={() => setHubsOpen(false)} /> : null}
       <ModalJump open={jump} onClose={() => setJump(false)} />
-      <QuickAdd open={quick} date={quickDate} onClose={() => { setQuick(false); setQuickDate(null); }} />
+      <QuickAdd open={quick} date={quickDate} path={pathname} onSaved={setAdded} onClose={() => { setQuick(false); setQuickDate(null); }} />
     </div>
   );
 }
@@ -397,62 +403,6 @@ function ModalJump({ open, onClose }: { open: boolean; onClose: () => void }) {
         {ids.filter((id) => hubName(data, id).toLowerCase().includes(query.toLowerCase())).map((id) => (
           <button key={id} className="tap rounded-xl px-3 text-left text-sm" onClick={() => { router.push(hubHref(id)); onClose(); }}>{hubName(data, id)}</button>
         ))}
-      </div>
-    </Modal>
-  );
-}
-
-function QuickAdd({ open, date, onClose }: { open: boolean; date?: string | null; onClose: () => void }) {
-  const { update } = useLife();
-  const { now, zone } = useClock();
-  const router = useRouter();
-  const [kind, setKind] = useState("smart");
-  const [title, setTitle] = useState("");
-  const today = date || todayISO(now, zone);
-
-  function save() {
-    if (!title.trim() && kind !== "water" && kind !== "checkin") return;
-    update((draft) => {
-      const stamp = nowIso();
-      if (kind === "dump") {
-        draft.brain_dump.unshift({ id: uid(), body: title.trim(), done: false, created_at: stamp, updated_at: stamp });
-      } else if (kind === "task") {
-        draft.tasks.unshift({ id: uid(), title: title.trim(), notes: "", date: today, start: null, end: null, priority_rank: null, done: false, hub_tag: "personal", repeat_rule: "none", due_date: today, completed_at: null, updated_at: stamp });
-      } else if (kind === "event") {
-        draft.calendar_events.unshift({ id: uid(), title: title.trim(), date: today, start: nowTime(now, zone), end: null, source: "manual", external_id: null, location: "", updated_at: stamp });
-      } else if (kind === "appointment") {
-        draft.appointments.unshift({ id: uid(), title: title.trim(), kind: draft.settings.prefs.appointmentTypes[0] ?? "Personal", date: today, start: nowTime(now, zone), end: null, provider: "", place: "", address: "", phone: "", notes: "", reminder_min: 30, updated_at: stamp });
-      } else if (kind === "meal") {
-        draft.meals.unshift({ id: uid(), date: today, time: nowTime(now, zone), type: "snack", description: title.trim(), favorite_id: null, updated_at: stamp });
-      } else if (kind === "water") {
-        draft.water_logs.unshift({ id: uid(), date: today, time: nowTime(now, zone), amount: 1, updated_at: stamp });
-      } else if (kind === "expense") {
-        draft.transactions.unshift({ id: uid(), account_id: draft.accounts[0]?.id ?? null, date: today, description: title.trim(), amount: -Math.abs(Number(title) || 0) || -1, category: "Other", pending: false, source: "manual", import_hash: uid(), plaid_transaction_id: null, updated_at: stamp });
-      } else if (kind === "note") {
-        draft.home_notes.unshift({ id: uid(), title: title.trim(), body: "", updated_at: stamp });
-      } else if (kind === "checkin") {
-        router.push("/wellness");
-      }
-    });
-    setTitle("");
-    onClose();
-  }
-
-  return (
-    <Modal title="Quick add" open={open} onClose={onClose}>
-      <div className="grid gap-3">
-        <div className="flex flex-wrap gap-2">
-          {[["smart", "✨ Say it"], ["dump", "Brain dump"], ["task", "Task"], ["appointment", "Appointment"], ["event", "Event"], ["meal", "Meal"], ["water", "Water"], ["expense", "Expense"], ["checkin", "Check-in"]].map(([id, label]) => (
-            <button key={id} className={`tap rounded-full px-3 py-2 text-sm ${kind === id ? "chip-on" : "border border-[var(--line)]"}`} onClick={() => setKind(id)}>{label}</button>
-          ))}
-        </div>
-        {kind === "smart" ? <SmartAdd onDone={onClose} /> : null}
-        {kind !== "smart" && kind !== "water" && kind !== "checkin" ? (
-          <Field label={kind === "dump" ? "What's on your mind?" : kind === "expense" ? "Amount" : "Title"}>
-            <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} />
-          </Field>
-        ) : null}
-        {kind !== "smart" ? <Button onClick={save}>Save</Button> : null}
       </div>
     </Modal>
   );

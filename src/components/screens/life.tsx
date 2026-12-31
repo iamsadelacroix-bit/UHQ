@@ -11,9 +11,11 @@ import { apiSend } from "@/lib/api-client";
 import { nowIso, uid } from "@/lib/ids";
 import { beautyDueSoon, beautyOccurrences, headsUp, mapsUrl, nextBeautyDate, routineDueOn, routinePeriod } from "@/lib/life";
 import { defaultDesign, starterThemes } from "@/lib/prefs";
+import { draftFrom, progressOf, resetSlots, saveRoutine, toggleStep, type RoutineDraft } from "@/lib/routines";
 import { useLife } from "@/lib/store";
 import type { Appointment, BeautyItem, DesignSettings } from "@/lib/types";
 import { HubPage } from "../hub-page";
+import { RoutineCard, RoutineEditor } from "../routines";
 import { Button, Card, Celebrate, Empty, Field, Modal, Pill, inputClass } from "../ui";
 import { COACH_DISCLAIMER, CRISIS_REPLY, coachSafetyReply } from "@/lib/coach-safety";
 
@@ -159,6 +161,8 @@ function AppointmentEditor({ item, onClose }: { item: Appointment | null; onClos
 export function HomeScreen() {
   const { data, update } = useLife();
   const { today } = useToday();
+  const [editing, setEditing] = useState<RoutineDraft | null>(null);
+  const unused = data.settings.prefs.routineTemplates.filter((template) => !data.routines.some((routine) => routine.title === template.title));
   const due = data.routines.filter((routine) => routineDueOn(routine, today));
   const [cheer, setCheer] = useState("");
   useEffect(() => {
@@ -170,26 +174,10 @@ export function HomeScreen() {
   function toggle(routineId: string, itemId: string) {
     const routine = data.routines.find((item) => item.id === routineId);
     if (!routine) return;
-    const period = routinePeriod(routine, today, data.settings.week_start);
-    if (!period) return;
-    update((draft) => {
-      const existing = draft.routine_checks.find((row) => row.routine_id === routineId && row.item_id === itemId && row.period === period);
-      if (existing) existing.done = !existing.done;
-      else draft.routine_checks.push({ id: uid(), routine_id: routineId, item_id: itemId, period, done: true, updated_at: nowIso() });
-      const items = draft.routine_items.filter((item) => item.routine_id === routineId);
-      const done = items.every((item) => draft.routine_checks.some((row) => row.item_id === item.id && row.period === period && row.done));
-      if (done) setCheer(`${routine.title} is complete.`);
-    });
-  }
-
-  function addTemplate(id: string) {
-    const template = data.settings.prefs.routineTemplates.find((item) => item.id === id);
-    if (!template) return;
-    update((draft) => {
-      const routineId = uid();
-      draft.routines.unshift({ id: routineId, title: template.title, area: template.area, cadence: template.cadence, weekdays: template.weekdays, notes: "", updated_at: nowIso() });
-      template.items.forEach((title, index) => draft.routine_items.push({ id: uid(), routine_id: routineId, title, sort: index, updated_at: nowIso() }));
-    });
+    const before = progressOf(data, routine, today);
+    const finishing = before.done === before.steps.length - 1 && before.steps.some((step) => step.id === itemId && !step.done);
+    update((draft) => { toggleStep(draft, routineId, itemId, today); });
+    if (finishing) setCheer(`${routine.title} is complete.`);
   }
 
   return (
@@ -210,27 +198,33 @@ export function HomeScreen() {
           },
           {
             id: "routines",
-            title: "Routines",
+            title: "All routines",
             span: "full",
-            node: data.routines.length ? <Card className="grid gap-2">{data.routines.map((routine) => <div key={routine.id} className="list-row"><span className="text-sm font-medium">{routine.title}</span><Pill tone="soft">{routine.cadence}</Pill></div>)}</Card> : <Empty icon={Home} title="Your home space is ready ✨ Add your first routine and the week can start gently." action={<Button onClick={() => addTemplate(data.settings.prefs.routineTemplates[0]?.id ?? "")}>+ Add now</Button>} />,
+            node: data.routines.length ? (
+              <div className="grid gap-3">
+                {data.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} label={routine.area === "care" ? "For your body" : "For your home"} startOpen={false} onEdit={() => setEditing(draftFrom({ data, routine }))} />)}
+                <Button variant="soft" onClick={() => setEditing({ title: "", area: "home", cadence: "weekly", weekdays: [0], steps: [] })}>+ New routine</Button>
+              </div>
+            ) : <Empty icon={Home} title="Your home space is ready ✨ Add your first routine and the week can start gently." action={<Button onClick={() => setEditing(data.settings.prefs.routineTemplates[0] ? draftFrom(data.settings.prefs.routineTemplates[0]) : { title: "", area: "home", cadence: "weekly", weekdays: [0], steps: [] })}>+ Add now</Button>} />,
           },
-          {
+          ...(unused.length ? [{
             id: "templates",
-            title: "Templates",
-            span: "full",
+            title: "Ideas to start from",
+            span: "full" as const,
             node: (
               <Card className="grid gap-2">
-                {data.settings.prefs.routineTemplates.map((template) => (
+                {unused.map((template) => (
                   <div key={template.id} className="flex items-center justify-between gap-2">
-                    <span className="text-sm">{template.title}</span>
-                    <Button variant="soft" onClick={() => addTemplate(template.id)}>Add</Button>
+                    <span>{template.title}</span>
+                    <Button variant="soft" aria-label={`Add ${template.title}`} onClick={() => update((draft) => { saveRoutine(draft, draftFrom(template)); })}>Add</Button>
                   </div>
                 ))}
               </Card>
             ),
-          },
+          }] : []),
         ]}
       />
+      {editing ? <RoutineEditor key={editing.id ?? editing.title} start={editing} onClose={() => setEditing(null)} /> : null}
     </>
   );
 }
@@ -239,24 +233,22 @@ function HomeDue({ dueIds, onToggle }: { dueIds: string[]; onToggle: (routineId:
   const { data } = useLife();
   const { today } = useToday();
   const [room, setRoom] = useState("All chores");
-  const reset = data.routines.find((routine) => routine.area === "home" && /reset/i.test(routine.title)) ?? data.routines.find((routine) => routine.area === "home" && routine.cadence === "weekly");
+  const reset = resetSlots(data).find((item) => item.slot === "home")?.routine ?? data.routines.find((routine) => routine.area === "home" && routine.cadence === "weekly");
   const resetPeriod = reset ? routinePeriod(reset, today, data.settings.week_start) : null;
   const resetItems = reset ? data.routine_items.filter((item) => item.routine_id === reset.id) : [];
   const resetDone = resetItems.filter((item) => data.routine_checks.some((row) => row.item_id === item.id && row.period === resetPeriod && row.done)).length;
   const resetPct = resetItems.length ? Math.round((resetDone / resetItems.length) * 100) : 0;
-  const weekIds = data.routines.filter((routine) => routine.area === "home").map((routine) => routine.id);
+  const weekIds = data.routines.filter((routine) => dueIds.includes(routine.id)).map((routine) => routine.id);
   const rows = weekIds.flatMap((routineId) => {
     const routine = data.routines.find((item) => item.id === routineId);
     if (!routine) return [];
-    const dueToday = dueIds.includes(routineId);
     const period = routinePeriod(routine, today, data.settings.week_start);
     return data.routine_items.filter((item) => item.routine_id === routineId).sort((a, b) => a.sort - b.sort).map((item) => ({
       routine,
       item,
-      dueToday,
       done: data.routine_checks.some((row) => row.item_id === item.id && row.period === period && row.done),
     }));
-  }).filter((row) => row.dueToday || !row.done);
+  });
   const rooms = ["All chores", ...Array.from(new Set(rows.map((row) => row.routine.title)))];
   const shown = room === "All chores" ? rows : rows.filter((row) => row.routine.title === room);
   const open = shown.filter((row) => !row.done).length;
@@ -277,13 +269,13 @@ function HomeDue({ dueIds, onToggle }: { dueIds: string[]; onToggle: (routineId:
       <section className="stat-card">
         <div className="mb-1 flex items-center justify-between"><h2 className="font-heading text-lg">Due today</h2><span className="badge-left">{open} left</span></div>
         {shown.length ? shown.map((row) => (
-          <button key={row.item.id} className="chore-row" onClick={() => onToggle(row.routine.id, row.item.id)}>
+          <button key={row.item.id} className="chore-row" role="checkbox" aria-checked={row.done} onClick={() => onToggle(row.routine.id, row.item.id)}>
             <span className={`check-circle ${row.done ? "done" : ""}`}>{row.done ? "✓" : ""}</span>
             <span>
               <span className={`block text-sm font-semibold ${row.done ? "line-through text-[var(--ink-muted)]" : ""}`}>{row.item.title}</span>
-              <span className="block text-xs text-[var(--ink-muted)]">{row.routine.cadence} · {row.routine.title}</span>
+              <span className="block text-xs text-[var(--ink-muted)]">{row.routine.title}</span>
             </span>
-            <span className={`mini-badge ${row.done ? "sage" : ""}`}>{row.done ? "Done" : row.routine.cadence}</span>
+            <span className={`mini-badge ${row.done ? "sage" : ""}`}>{row.done ? "Done" : row.routine.cadence === "daily" ? "Daily" : "Weekly"}</span>
           </button>
         )) : <p className="text-sm text-[var(--ink-muted)]">Today is open. Enjoy the space.</p>}
       </section>

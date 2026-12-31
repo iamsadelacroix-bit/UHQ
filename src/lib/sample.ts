@@ -248,7 +248,7 @@ export function sampleData(today = todayISO()): LifeData {
   const bodyReset = uid();
   const plants = uid();
   data.routines = [
-    { id: sunday, title: "Sunday reset", area: "home", cadence: "weekly", weekdays: [0], notes: "A calm start to the week.", updated_at: stamp },
+    { id: sunday, title: "Sunday house reset", area: "home", cadence: "weekly", weekdays: [0], notes: "A calm start to the week.", updated_at: stamp },
     { id: laundry, title: "Weekly laundry", area: "home", cadence: "weekly", weekdays: [3], notes: "Work shirts first.", updated_at: stamp },
     { id: tidy, title: "Daily room tidy", area: "home", cadence: "daily", weekdays: [], notes: "", updated_at: stamp },
     { id: plants, title: "Plant care", area: "home", cadence: "weekly", weekdays: [3], notes: "Fern and pothos.", updated_at: stamp },

@@ -554,6 +554,8 @@ export interface Prefs {
   timezone: string;
   analyticsOptOut: boolean;
   welcomeTourSeen: boolean;
+  /** Which routines are the body and house resets; "none" when the person removed one. */
+  resets?: { care?: string; home?: string };
 }
 
 export interface Appointment {

@@ -10,6 +10,7 @@ import { useLife } from "@/lib/store";
 import type { MealType } from "@/lib/types";
 import { HeartPulse } from "lucide-react";
 import { HabitEditor } from "../habits";
+import { ResetCards } from "../routines";
 import { Button, Card, Empty, Field, PageTitle, Progress, Tabs, inputClass } from "../ui";
 
 export function WellnessNav({ current }: { current: string }) {
@@ -59,7 +60,7 @@ export function CheckinScreen() {
 
   function save() {
     const sleepHours = Number(sleep);
-    if (sleepHours < 0 || sleepHours > 24) return setError("Sleep must be between 0 and 24 hours.");
+    if (sleep.trim() === "" || !(sleepHours >= 0 && sleepHours <= 24)) return setError("Sleep must be between 0 and 24 hours.");
     update((draft) => {
       const current = draft.checkins.find((item) => item.date === today);
       const next = { id: current?.id ?? uid(), date: today, mood, energy, sleep_hours: sleepHours, water: Number(water) || 0, exercise_min: Number(exercise) || 0, note, extras: current?.extras ?? {}, updated_at: nowIso() };
@@ -70,7 +71,6 @@ export function CheckinScreen() {
     setError("");
   }
 
-  const care = data.routines.filter((routine) => routine.area === "care");
   const meals = data.meals.filter((item) => item.date === today);
 
   return (
@@ -85,13 +85,7 @@ export function CheckinScreen() {
         />
       ) : null}
       <HabitEditor open={habitOpen} onClose={() => setHabitOpen(false)} />
-      <div className="care-banner">
-        <div>
-          <p className="text-[11px] font-bold tracking-[0.08em]">THIS WEEK’S CARE</p>
-          <p className="text-sm font-semibold">{care.length ? care.map((routine) => routine.title).join(" · ") : "Add a care routine in Home & Life."}</p>
-        </div>
-        <span className="mini-badge sage">{loggedWater}/{data.settings.water_goal} water</span>
-      </div>
+      <ResetCards />
       <section className="stat-card grid gap-3">
         <div className="flex items-center justify-between">
           <h2 className="font-heading text-xl">How are you feeling?</h2>
@@ -115,24 +109,20 @@ export function CheckinScreen() {
           <Stepper label="Sleep hours" value={sleep} onChange={setSleep} step={0.5} max={24} />
         </section>
       </div>
-      <section className="stat-card move-row">
-        <div>
-          <p className="text-sm font-bold">Movement · {exercise || 0} min</p>
-          <p className="text-xs text-[var(--ink-muted)]">Saved with today’s check-in.</p>
+      <Card className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Stepper label="Water" value={water} onChange={setWater} step={1} max={30} />
+          <Stepper label="Exercise minutes" value={exercise} onChange={setExercise} step={5} max={300} />
         </div>
+        <Field label="Note"><textarea className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        {error ? <p className="text-sm font-semibold text-[var(--danger)]" role="alert">{error}</p> : null}
         <Button onClick={save}>Save check-in</Button>
-      </section>
+        {saved ? <p className="text-sm font-semibold" role="status">Saved.</p> : null}
+      </Card>
       <section className="desk-panel baby">
         <div className="flex justify-between"><h2 className="font-heading text-lg">Meals today</h2><span className="text-xs font-semibold">{meals.length} logged</span></div>
         <p className="mt-1 text-sm">{meals.length ? meals.map((meal) => meal.type[0].toUpperCase() + meal.type.slice(1)).join(" · ") : "Meals will show up here when you log one."}</p>
       </section>
-      <Card className="grid gap-4">
-        <Stepper label="Water" value={water} onChange={setWater} step={1} max={30} />
-        <Stepper label="Exercise minutes" value={exercise} onChange={setExercise} step={5} max={300} />
-        <Field label="Note"><textarea className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-        {saved ? <p className="text-sm">Saved.</p> : null}
-      </Card>
     </div>
   );
 }

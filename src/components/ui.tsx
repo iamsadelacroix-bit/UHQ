@@ -1,7 +1,7 @@
 "use client";
 
 import { Pencil, Sparkles, X, type LucideIcon } from "lucide-react";
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
 export const PageEditContext = createContext<{ editing: boolean; setEditing: (value: boolean | ((current: boolean) => boolean)) => void } | null>(null);
@@ -86,25 +86,40 @@ export function Modal({
   title,
   open,
   onClose,
+  tapOutside = false,
   children,
 }: {
   title: string;
   open: boolean;
   onClose: () => void;
+  /** Close when the dimmed area is tapped. Leave off for forms, so a stray tap can't lose typing. */
+  tapOutside?: boolean;
   children: React.ReactNode;
 }) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
     if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    // A field with autoFocus keeps the focus; otherwise the sheet itself takes it.
+    if (!sheet.current?.contains(document.activeElement)) sheet.current?.focus({ preventScroll: true });
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") close.current();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      before?.focus?.({ preventScroll: true });
+    };
+  }, [open]);
   if (!open || typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[color-mix(in_srgb,var(--primary-900)_28%,transparent)] p-0 sm:items-center sm:p-3" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="sheet-in max-h-[min(90dvh,100%)] w-full max-w-lg overflow-auto rounded-t-[28px] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-[28px]">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[color-mix(in_srgb,var(--primary-900)_28%,transparent)] p-0 sm:items-center sm:p-3" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => { if (tapOutside && event.target === event.currentTarget) onClose(); }}>
+      <div ref={sheet} tabIndex={-1} className="sheet-in outline-none max-h-[min(90dvh,100%)] w-full max-w-lg overflow-auto rounded-t-[28px] bg-[var(--surface)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-[28px]">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[var(--line)] sm:hidden" aria-hidden />
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-heading text-2xl">{title}</h2>

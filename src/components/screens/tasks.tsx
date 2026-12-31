@@ -5,6 +5,7 @@ import { nextRepeatDate } from "@/lib/dates";
 import { useToday } from "@/lib/clock";
 import { nowIso, uid } from "@/lib/ids";
 import { useLife } from "@/lib/store";
+import { toggleTask } from "@/lib/tasks";
 import type { HubTag, Task } from "@/lib/types";
 import { Button, Card, Empty, Field, PageTitle, Tabs, inputClass } from "../ui";
 
@@ -29,16 +30,7 @@ export function TasksScreen() {
   const done = visible.filter((task) => task.done);
 
   function complete(task: Task) {
-    update((draft) => {
-      const item = draft.tasks.find((row) => row.id === task.id);
-      if (!item) return;
-      item.done = true;
-      item.completed_at = nowIso();
-      if (item.repeat_rule !== "none" && item.date) {
-        const next = nextRepeatDate(item.date, item.repeat_rule);
-        draft.tasks.unshift({ ...item, id: uid(), date: next, due_date: next, done: false, completed_at: null, updated_at: nowIso() });
-      }
-    });
+    update((draft) => toggleTask(draft, task.id, today));
   }
 
   function startEdit(task: Task) {
@@ -115,10 +107,7 @@ export function TasksScreen() {
         }
       })} /> : null}
       <Section title="Open" tasks={open} editing={editing} draftTitle={draftTitle} onEdit={startEdit} onDraft={setDraftTitle} onSave={saveEdit} onDone={complete} onDelete={remove} />
-      <Section title="Completed" tasks={done} editing={editing} draftTitle={draftTitle} onEdit={startEdit} onDraft={setDraftTitle} onSave={saveEdit} onDone={(task) => update((draft) => {
-        const item = draft.tasks.find((row) => row.id === task.id);
-        if (item) { item.done = false; item.completed_at = null; }
-      })} onDelete={remove} />
+      <Section title="Completed" tasks={done} editing={editing} draftTitle={draftTitle} onEdit={startEdit} onDraft={setDraftTitle} onSave={saveEdit} onDone={complete} onDelete={remove} />
       <Card className="mt-4">
         <h2 className="font-heading text-xl">Home notes</h2>
         {data.home_notes.map((note) => (

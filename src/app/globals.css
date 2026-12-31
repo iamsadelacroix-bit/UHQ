@@ -228,6 +228,10 @@
   --brand-soft-ink: #16373E;   /* 10.6:1 on #DBECF0 */
 
   /* Semantic & Curated Pops of Color */
+  --primary-900: #12363C;
+  --secondary-200: #BFE6D2;
+  --secondary-600: var(--sage-fill);
+  --warn: #855808;
   --sage-fill: #55AA7E;
   --sage-deep: #296346;        /* 6.9:1 on #FFF */
   --sage-soft: #E3F3EA;
@@ -270,6 +274,9 @@
    Rich obsidian espresso dark mode, luminous Tiffany blue glow, frosted glass
    ========================================================================== */
 [data-theme="midnight"] {
+  --primary-900: #02090B;
+  --secondary-200: rgba(85, 170, 126, 0.45);
+  --warn: #F5CE78;
   --tiffany-fill: #81D8D0;
   --baby-fill: #7AB8F5;
   --on-tiffany: #10282C;
@@ -1693,9 +1700,9 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--brand-de
 .ritual-row p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sc-sticker { position: absolute; pointer-events: none; z-index: 2; }
 .sc-sticker.bow { top: -16px; left: -6px; transform: rotate(-12deg); }
-.sc-sticker.heart { top: 10px; right: 8px; }
-.sc-sticker.flower { right: 46px; bottom: 52px; width: 42px; }
-.sc-sticker.star { right: 8px; bottom: 48px; width: 40px; }
+.sc-sticker.heart { top: -16px; right: -4px; }
+.sc-sticker.flower { right: 52px; top: 44%; width: 42px; }
+.sc-sticker.star { right: 10px; top: 46%; width: 40px; }
 .quiet-add { margin-top: 10px; }
 .today-more { margin-top: 8px; }
 
@@ -1714,3 +1721,61 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--brand-de
   line-height: 1.4;
 }
 .sync-note button { min-height: 44px; flex-shrink: 0; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+/* The dashboard card opens the whole day. The button covers the card so all of it is tappable. */
+.next-hero, .mn-hero, .sc-hero { position: relative; }
+.hero-tap { position: absolute; inset: 0; z-index: 2; border: 0; background: transparent; border-radius: inherit; cursor: pointer; }
+.hero-tap:focus-visible { outline: 3px solid var(--brand-deep); outline-offset: 3px; }
+.hero-more { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 14px; font-weight: 700; }
+
+.day-group { margin-top: 18px; }
+.day-group h3 { font-size: 14px; font-weight: 700; color: var(--ink-secondary); }
+.day-row { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border-subtle); }
+.day-row:last-child { border-bottom: 0; }
+.day-row .check-hit, .day-dot { width: 44px; flex-shrink: 0; }
+.day-row .check-hit { min-height: 56px; display: grid; place-items: center; }
+.day-dot { display: grid; place-items: center; }
+.day-dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--brand-fill); }
+.day-open { flex: 1; min-width: 0; min-height: 60px; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.day-open svg { flex-shrink: 0; color: var(--ink-muted); }
+.day-title { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.day-title.done { text-decoration: line-through; color: var(--ink-muted); }
+.day-meta { display: block; margin-top: 2px; font-size: 13.5px; color: var(--ink-muted); }
+.day-group.now .day-row { background: #F6C453; border-radius: 18px; border: 0; margin-top: 6px; padding-right: 12px; }
+.day-group.now .day-row *, .day-group.now .day-row svg { color: #12363C; border-color: #12363C; }
+
+/* Add button, within thumb reach on phones */
+.add-fab {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  z-index: 41;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--brand-deep);
+  color: var(--ink-on-brand);
+  box-shadow: var(--shadow-elevated);
+}
+.add-fab.hidden { display: none; }
+@media (min-width: 768px) { .add-fab { display: none; } }
+.step-btn { width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--brand-soft); color: var(--brand-soft-ink); font-size: 24px; font-weight: 700; }
+.step-btn:disabled { opacity: 0.45; }
+
+.mn-hero.dash-card { display: grid; }
+
+/* Routines and resets */
+.routine-card { padding: 16px; border-radius: var(--radius-card); background: var(--bg-surface); border: var(--card-border-width) solid var(--border-subtle); box-shadow: var(--shadow-card); }
+.routine-head { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; background: none; padding: 0; text-align: left; color: inherit; cursor: pointer; }
+.routine-head svg { flex-shrink: 0; transition: transform var(--duration-fast) ease; }
+.routine-label { display: block; font-size: 13px; font-weight: 700; color: var(--brand-deep); }
+.routine-title { display: block; font-family: var(--font-display); font-size: 21px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+.routine-when { display: block; margin-top: 3px; font-size: 14px; color: var(--ink-muted); }
+.routine-step { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 12px; border: 0; border-bottom: 1px solid var(--border-subtle); background: none; color: inherit; text-align: left; font-size: 16px; cursor: pointer; }
+.routine-step:first-of-type { margin-top: 8px; }
+.day-chips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.day-chips button { min-height: 44px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--ink-primary); font-size: 14px; font-weight: 600; }
+.day-chips button.on { background: var(--brand-deep); border-color: var(--brand-deep); color: var(--ink-on-brand); }

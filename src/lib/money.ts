@@ -144,3 +144,13 @@ export function applyCategoryRules(description: string, rules: { pattern: string
   const match = rules.find((rule) => text.includes(rule.pattern.toLowerCase()));
   return match?.category ?? fallback;
 }
+
+/** Reads what someone types for money: "12.50", "$1,200", "12,50". Returns null when it isn't an amount above zero. */
+export function parseAmount(text: string): number | null {
+  let value = text.replace(/[$\s]/g, "");
+  if (/^\d+,\d{1,2}$/.test(value)) value = value.replace(",", ".");
+  value = value.replace(/,(?=\d{3}(\D|$))/g, "");
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(value)) return null;
+  const amount = Math.round(Number(value) * 100) / 100;
+  return amount > 0 ? amount : null;
+}

@@ -190,7 +190,7 @@ function defaultFields(): CheckinField[] {
 
 function defaultTemplates(): RoutineTemplate[] {
   return [
-    { id: "tpl-sunday", title: "Sunday reset", area: "home", cadence: "weekly", weekdays: [0], items: ["Clear the sink", "Plan the week", "Restock basics"] },
+    { id: "tpl-sunday", title: "Sunday house reset", area: "home", cadence: "weekly", weekdays: [0], items: ["Clear the sink", "Plan the week", "Restock basics"] },
     { id: "tpl-laundry", title: "Weekly laundry", area: "home", cadence: "weekly", weekdays: [3], items: ["Wash", "Dry", "Put away"] },
     { id: "tpl-tidy", title: "Daily room tidy", area: "home", cadence: "daily", weekdays: [], items: ["Make the bed", "Clear one surface", "Put dishes away"] },
     { id: "tpl-body", title: "Sunday body reset", area: "care", cadence: "weekly", weekdays: [0], items: ["Stretch", "Moisturize", "Lay out clothes"] },
