@@ -1,4 +1,5 @@
-import { addDays, diffDays, todayISO, weekdayIndex } from "./dates";
+import { addDays, addMonths, diffDays, todayISO, weekdayIndex } from "./dates";
+import { nowIso } from "./ids";
 import type { Account, Bill, Debt, LifeData, Settings, Transaction } from "./types";
 
 export function formatMoney(amount: number, hide = false): string {
@@ -58,11 +59,74 @@ export function nextPayday(settings: Settings, today = todayISO()): string | nul
   return null;
 }
 
-export function billsDueBefore(bills: Bill[], today: string, payday: string): Bill[] {
-  return bills.filter((bill) => {
-    const paid = bill.paid_dates.includes(bill.due_date) || bill.paid_dates.some((date) => date >= today && date <= payday);
-    return !paid && bill.due_date >= today && bill.due_date < payday;
-  });
+function billDateAt(bill: Bill, turn: number): string {
+  if (bill.repeat === "weekly") return addDays(bill.due_date, turn * 7);
+  return addMonths(bill.due_date, bill.repeat === "yearly" ? turn * 12 : turn);
+}
+
+/** The next date this bill still needs paying, or null once a one-time bill is paid. Autopay bills count as paid once their day passes. */
+export function nextUnpaid(bill: Bill, today: string): string | null {
+  const settled = (date: string) => bill.paid_dates.includes(date) || (bill.autopay && date < today);
+  if (bill.repeat === "none") return settled(bill.due_date) ? null : bill.due_date;
+  for (let turn = 0; turn < 3000; turn += 1) {
+    const date = billDateAt(bill, turn);
+    if (!settled(date)) return date;
+  }
+  return null;
+}
+
+/** Bills still to pay, each with the date it is next due, soonest first. */
+export function unpaidBills(bills: Bill[], today: string): (Bill & { due: string })[] {
+  return bills
+    .flatMap((bill) => {
+      const due = nextUnpaid(bill, today);
+      return due ? [{ ...bill, due }] : [];
+    })
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
+
+/** Every time a bill falls between two dates, repeats included. */
+export function billsBetween(bills: Bill[], from: string, to: string): (Bill & { due: string; paid: boolean })[] {
+  return bills
+    .flatMap((bill) => {
+      const rows: (Bill & { due: string; paid: boolean })[] = [];
+      for (let turn = 0; turn < (bill.repeat === "none" ? 1 : 3000); turn += 1) {
+        const due = billDateAt(bill, turn);
+        if (due > to) break;
+        if (due >= from) rows.push({ ...bill, due, paid: bill.paid_dates.includes(due) });
+      }
+      return rows;
+    })
+    .sort((a, b) => a.due.localeCompare(b.due));
+}
+
+export function payBill(draft: LifeData, id: string, today: string) {
+  const bill = draft.bills.find((row) => row.id === id);
+  const due = bill ? nextUnpaid(bill, today) : null;
+  if (!bill || !due) return;
+  bill.paid_dates = [...bill.paid_dates, due].sort();
+  bill.updated_at = nowIso();
+}
+
+export function undoPayment(draft: LifeData, id: string) {
+  const bill = draft.bills.find((row) => row.id === id);
+  if (!bill) return;
+  bill.paid_dates = [...bill.paid_dates].sort().slice(0, -1);
+  bill.updated_at = nowIso();
+}
+
+/** Bills to cover before payday, including any that are already late. */
+export function billsDueBefore(bills: Bill[], today: string, payday: string): (Bill & { due: string })[] {
+  return unpaidBills(bills, today).filter((bill) => bill.due < payday);
+}
+
+/** The budget period that holds today, so a budget made weeks ago keeps working. */
+export function budgetPeriod(line: { period_start: string; period_end: string } | undefined, today: string): { start: string; end: string } {
+  if (!line?.period_start || !line.period_end || line.period_end < line.period_start) return { start: today, end: addDays(today, 6) };
+  const length = diffDays(line.period_start, line.period_end) + 1;
+  const turns = today > line.period_end ? Math.floor(diffDays(line.period_start, today) / length) : 0;
+  const start = addDays(line.period_start, turns * length);
+  return { start, end: addDays(start, length - 1) };
 }
 
 export function debtMinimumsDueBefore(debts: Debt[], today: string, payday: string): number {

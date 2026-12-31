@@ -10,7 +10,7 @@ import { nowIso, uid } from "@/lib/ids";
 import { beautyDueSoon, careThisWeek } from "@/lib/life";
 import { daySchedule, endMinutes, itemHref } from "@/lib/day";
 import { mealTypeForClock } from "@/lib/meals";
-import { formatMoney, nextPayday, parseAmount, safeToSpend } from "@/lib/money";
+import { formatMoney, nextPayday, parseAmount, safeToSpend, unpaidBills } from "@/lib/money";
 import { useLife } from "@/lib/store";
 import { toggleTask as toggleTaskIn } from "@/lib/tasks";
 import type { Meal, MealType } from "@/lib/types";
@@ -78,7 +78,7 @@ export function TodayScreen() {
   const doneCount = priorityTasks.filter((task) => task?.done).length;
   const spend = safeToSpend(data, today);
   const payday = nextPayday(data.settings, today);
-  const billsSoon = data.bills.filter((bill) => bill.due_date >= today && bill.due_date <= addDays(today, 3) && !bill.paid_dates.includes(bill.due_date));
+  const billsSoon = unpaidBills(data.bills, today).filter((bill) => bill.due <= addDays(today, 3));
   const checkin = data.checkins.find((item) => item.date === today);
   const waterLogs = data.water_logs.filter((item) => item.date === today).sort((a, b) => a.time.localeCompare(b.time));
   const water = waterLogs.reduce((sum, item) => sum + item.amount, 0);

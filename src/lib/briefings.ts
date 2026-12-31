@@ -1,5 +1,5 @@
 import { addDays, formatShort, formatTime, nowTime, todayISO } from "./dates";
-import { formatMoney, nextPayday, safeToSpend } from "./money";
+import { formatMoney, nextPayday, safeToSpend, unpaidBills } from "./money";
 import type { BriefingType, LifeData } from "./types";
 
 function line(label: string, value: string | null | undefined): string {
@@ -24,7 +24,7 @@ export function generateBriefing(data: LifeData, type: BriefingType, today = tod
   const priorityTitles = (priorities?.task_ids ?? [])
     .map((id) => data.tasks.find((task) => task.id === id)?.title)
     .filter(Boolean);
-  const billsSoon = data.bills.filter((bill) => bill.due_date >= today && bill.due_date <= addDays(today, 3) && !bill.paid_dates.includes(bill.due_date));
+  const billsSoon = unpaidBills(data.bills, today).filter((bill) => bill.due <= addDays(today, 3));
   const spend = safeToSpend(data, today);
   const payday = nextPayday(data.settings, today);
   const important = data.email_cache.filter((email) => email.important && !email.handled);
@@ -76,7 +76,7 @@ export function generateBriefing(data: LifeData, type: BriefingType, today = tod
   const budget = data.budgets.reduce((sum, lineItem) => sum + lineItem.amount, 0);
   const moods = data.checkins.filter((item) => item.date >= weekStart && item.date <= today);
   const avgMood = moods.length ? (moods.reduce((sum, item) => sum + item.mood, 0) / moods.length).toFixed(1) : null;
-  const nextBills = data.bills.filter((bill) => bill.due_date > today && bill.due_date <= addDays(today, 7));
+  const nextBills = unpaidBills(data.bills, today).filter((bill) => bill.due <= addDays(today, 7));
   return [
     `Sunday roundup for the week ending ${formatShort(today)}.`,
     `Tasks done: ${done}.`,

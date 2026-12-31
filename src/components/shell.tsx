@@ -216,7 +216,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span className="brand-logo">L</span>
           <span>
             <span className="font-heading block text-lg">Life HQ</span>
-            <span className="block text-[10.5px] font-semibold text-[var(--ink-muted)]">Private space</span>
+            <span className="block text-xs font-semibold text-[var(--ink-muted)]">Private space</span>
           </span>
         </Link>
         <nav className="grid flex-1 gap-3">

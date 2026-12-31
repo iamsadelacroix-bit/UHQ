@@ -526,7 +526,7 @@ export function MiscScreen() {
                 <article key={item.id} className={`note-card ${index % 3 === 1 ? "wish" : index % 3 === 2 ? "quote" : ""}`}>
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <span className="mini-badge">{["Idea", "Wishlist", "Later"][index % 3]}</span>
-                    <span className="text-[11px] font-semibold text-[var(--ink-muted)]">{item.created_at.slice(0, 10) === today ? "Today" : formatShort(item.created_at.slice(0, 10))}</span>
+                    <span className="text-xs font-semibold text-[var(--ink-muted)]">{item.created_at.slice(0, 10) === today ? "Today" : formatShort(item.created_at.slice(0, 10))}</span>
                   </div>
                   <p className="text-sm font-semibold">{item.body}</p>
                   <div className="mt-3 flex flex-wrap gap-2">

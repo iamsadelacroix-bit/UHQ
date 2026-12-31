@@ -1,5 +1,5 @@
 import { addDays, todayISO } from "./dates";
-import { checkingBalance, formatMoney, nextPayday, spentInRange } from "./money";
+import { budgetPeriod, checkingBalance, formatMoney, spentInRange, unpaidBills } from "./money";
 import { nowIso, uid } from "./ids";
 import type { AlertItem, LifeData } from "./types";
 
@@ -30,17 +30,14 @@ export function computeAlerts(data: LifeData, today = todayISO()): AlertItem[] {
   if (data.accounts.length && checking < rules.checking_floor) {
     push("checking_floor", `Checking is under $${rules.checking_floor}.`, null);
   }
-  for (const bill of data.bills) {
-    if (bill.paid_dates.includes(bill.due_date)) continue;
-    if (bill.due_date >= today && bill.due_date <= addDays(today, rules.bill_days) && checking < bill.amount) {
-      push("bill_uncovered", `${bill.name} is due soon and the current balance may not cover it.`, bill.id);
+  for (const bill of unpaidBills(data.bills, today)) {
+    if (bill.due <= addDays(today, rules.bill_days) && checking < bill.amount) {
+      push("bill_uncovered", `${bill.name} is ${bill.due < today ? "overdue" : "due soon"} and the current balance may not cover it.`, bill.id);
     }
   }
-  const payday = nextPayday(data.settings, today);
-  const periodStart = data.budgets[0]?.period_start ?? today;
-  const periodEnd = data.budgets[0]?.period_end ?? payday ?? addDays(today, 6);
   for (const line of data.budgets) {
-    const spent = spentInRange(data.transactions, line.period_start || periodStart, line.period_end || periodEnd, line.category);
+    const period = budgetPeriod(line, today);
+    const spent = spentInRange(data.transactions, period.start, period.end, line.category);
     if (line.amount > 0 && spent >= line.amount) push("budget_100", `${line.category} is at 100% of budget.`, line.id);
     else if (line.amount > 0 && spent >= line.amount * 0.8) push("budget_80", `${line.category} is at 80% of budget.`, line.id);
   }

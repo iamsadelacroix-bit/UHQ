@@ -360,7 +360,7 @@ export function PlannerMonthScreen() {
               {i + 1}
               <div className="mt-1 flex justify-center gap-0.5">
                 {Array.from({ length: Math.min(3, n) }).map((_, idx) => <span key={idx} className="h-1.5 w-1.5 rounded-full bg-[var(--accent-600)]" />)}
-                {n > 3 ? <span className="text-[10px]">+{n - 3}</span> : null}
+                {n > 3 ? <span className="text-xs">+{n - 3}</span> : null}
               </div>
             </button>
           );
