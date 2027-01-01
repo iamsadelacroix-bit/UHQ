@@ -107,7 +107,7 @@ test("owner can create, edit, delete, and reload a record in every hub", async (
   await expect(page.getByText(question)).toBeVisible();
 
   await page.goto("/briefings");
-  await page.getByRole("button", { name: "Morning" }).click();
+  await page.getByRole("button", { name: "Morning", exact: true }).click();
   await expect(page.getByText(/Good morning, .+\. Here is /)).toBeVisible();
 
   await page.goto("/documents");

@@ -1,4 +1,5 @@
 import { addDays, addMonths, diffDays, formatTime, startOfWeek, timesOverlap, weekdayIndex, formatShort } from "./dates";
+import { dayItems } from "./day";
 import type { BeautyItem, LifeData, Routine } from "./types";
 
 export function addBeautyInterval(iso: string, count: number, unit: BeautyItem["interval_unit"]): string {
@@ -164,7 +165,8 @@ export function coachContext(data: LifeData, today: string): string {
   if (prefs.schedule) {
     const events = data.calendar_events.filter((event) => event.date >= today && event.date <= addDays(today, 7));
     const appointments = data.appointments.filter((item) => item.date >= today && item.date <= addDays(today, 14));
-    lines.push(`Schedule: ${events.map((event) => `${event.date} ${formatTime(event.start)} ${event.title}`).join("; ") || "none"}.`);
+    const checked = new Set(dayItems(data, today).filter((item) => item.done).map((item) => item.id));
+    lines.push(`Schedule: ${events.map((event) => `${event.date} ${formatTime(event.start)} ${event.title}${checked.has(event.id) ? " (done)" : ""}`).join("; ") || "none"}.`);
     lines.push(`Appointments: ${appointments.map((item) => `${item.date} ${item.title}`).join("; ") || "none"}.`);
   }
   if (prefs.tasks) {

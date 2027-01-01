@@ -155,7 +155,7 @@ export function SettingsScreen() {
 
       <Card className="grid gap-3">
         <h2 className="font-heading text-xl">Notifications</h2>
-        <p className="text-sm text-[var(--muted)]">A nudge when your morning, afternoon and Sunday briefings are ready. It never shows anything private on your lock screen.</p>
+        <p className="text-sm text-[var(--muted)]">A nudge when your morning, evening and Sunday briefings are ready. It never shows anything private on your lock screen.</p>
         {mode === "demo" ? <p className="text-sm">Notifications work once you have an account.</p> : <PushSetting onChange={(on) => update((draft) => { draft.settings.notifications_enabled = on; })} />}
       </Card>
 

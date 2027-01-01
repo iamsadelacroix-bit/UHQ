@@ -21,11 +21,13 @@ import { useToday } from "@/lib/clock";
 import { nowIso, uid } from "@/lib/ids";
 import { billsBetween, formatMoney, nextPayday } from "@/lib/money";
 import { rememberEdit, useLife } from "@/lib/store";
-import { toggleTask } from "@/lib/tasks";
+import { dayItems as itemsOn, dayToClose, EVENING, type DayItem } from "@/lib/day";
 import type { CalendarEvent, Goal, Milestone, Task } from "@/lib/types";
 import { CalendarDays, Check, Sparkles, Star } from "lucide-react";
 import { CalendarCard } from "../calendar-connect";
 import { MonthJump, YearRow } from "../date-jump";
+import { CloseDay } from "../close-day";
+import { PlanCheck } from "../plan-check";
 import { ConfirmButton, FormSheet } from "../form-sheet";
 import { Button, Card, Empty, Field, Modal, PageTitle, Progress, SegNav, inputClass } from "../ui";
 
@@ -142,9 +144,25 @@ function useOpenItem() {
   return { open, sheet };
 }
 
+const TONES = { event: "sage", appointment: "coral", task: "gold", bill: "orchid" };
+
+/** One line of a week or month day: check it off on the left, open it on the right. Bills are paid on their own page. */
+function ItemRow({ item, when, onOpen }: { item: Pick<DayItem, "id" | "title" | "done" | "missed"> & { kind: DayItem["kind"] | "bill" }; when: string; onOpen: () => void }) {
+  return (
+    <div className="day-line">
+      {item.kind === "bill" ? <span className="plan-check" aria-hidden /> : <PlanCheck item={{ ...item, kind: item.kind }} className="plan-check" />}
+      <button type="button" className="day-item w-full text-left" onClick={onOpen}>
+        <span className={`dot ${TONES[item.kind]}`} />
+        <span className={item.done || item.missed ? "line-through opacity-60" : ""}>{item.title}</span>
+        <span className="when">{item.missed ? "Didn’t happen" : when}</span>
+      </button>
+    </div>
+  );
+}
+
 export function PlannerTodayScreen() {
   const { data, update } = useLife();
-  const { today } = useToday();
+  const { today, clock } = useToday();
   const router = useRouter();
   const params = useSearchParams();
   const requested = params.get("date") ?? "";
@@ -153,10 +171,9 @@ export function PlannerTodayScreen() {
   const [adding, setAdding] = useState(false);
   const { open, sheet } = useOpenItem();
   const tasks = data.tasks.filter((task) => task.date === day);
-  const anytime = tasks.filter((task) => !task.start);
-  const timed = tasks.filter((task) => task.start).sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
-  const events = data.calendar_events.filter((event) => event.date === day);
-  const dayAppointments = data.appointments.filter((item) => item.date === day);
+  const plans = itemsOn(data, day);
+  const anytime = plans.filter((item) => item.kind === "task" && !item.start);
+  const closing = dayToClose(data, day, today, clock);
   const priorities = data.priorities.find((item) => item.date === day)?.task_ids ?? [];
 
   function togglePriority(id: string) {
@@ -176,19 +193,16 @@ export function PlannerTodayScreen() {
     document.getElementById(`planner-${focus}`)?.scrollIntoView({ block: "center" });
   }, [focus, day]);
 
-  const timeline = [
-    ...events.map((event) => ({ kind: "event" as const, start: event.start, title: event.title, id: event.id, end: event.end, done: false })),
-    ...dayAppointments.map((item) => ({ kind: "appointment" as const, start: item.start, title: item.title, id: item.id, end: item.end, done: false })),
-    ...timed.map((task) => ({ kind: "task" as const, start: task.start, title: task.title, id: task.id, end: task.end, done: task.done })),
-  ].sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+  const timeline = plans.filter((item) => item.start || item.kind !== "task").sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
 
-  function row(kind: "event" | "appointment" | "task", id: string, title: string, when: string | null, done: boolean) {
+  function row(item: DayItem, when: string | null) {
+    const { kind, id, title } = item;
     return (
       <div key={id} id={`planner-${id}`} className={`plan-row ${focus === id ? "is-target" : ""}`}>
-        {kind === "task" ? <button type="button" role="checkbox" aria-checked={done} aria-label={`Mark ${title} done`} className="plan-check" onClick={() => update((draft) => toggleTask(draft, id, today))}><span className={`check-circle ${done ? "done" : ""}`}>{done ? <Check size={14} /> : null}</span></button> : <span className="plan-check"><span className={`dot ${kind === "event" ? "sage" : "coral"}`} /></span>}
+        <PlanCheck item={item} className="plan-check" />
         <button type="button" className="min-w-0 flex-1 py-2 text-left" aria-label={`Open ${title}`} onClick={() => open(kind, id)}>
-          <span className={`block font-medium ${done ? "line-through opacity-60" : ""}`}>{title}</span>
-          {when ? <span className="block text-sm text-[var(--muted)]">{when}</span> : null}
+          <span className={`block font-medium ${item.done || item.missed ? "line-through opacity-60" : ""}`}>{title}</span>
+          {when || item.missed ? <span className="block text-sm text-[var(--muted)]">{item.missed ? "Didn’t happen" : when}</span> : null}
         </button>
       </div>
     );
@@ -204,22 +218,23 @@ export function PlannerTodayScreen() {
         <Link className="icon-btn" aria-label="Next day" href={`/planner?date=${addDays(day, 1)}`}>›</Link>
       </div>
       <MonthJump date={day} onPick={(next) => router.push(`/planner?date=${next}`)} />
-      {!tasks.length && !events.length && !dayAppointments.length ? <Empty icon={CalendarDays} title={day === today ? "Today is open ✨ Add your first task and the day can take shape." : "This day is open ✨ Add the first task and it can take shape."} action={<Button onClick={() => setAdding(true)}>+ Add now</Button>} /> : null}
-      {events.length || dayAppointments.length || tasks.length ? (
+      {closing ? <CloseDay date={closing} locked /> : day === today && clock >= EVENING ? <CloseDay date={today} /> : null}
+      {!closing && !plans.length ? <Empty icon={CalendarDays} title={day === today ? "Today is open ✨ Add your first task and the day can take shape." : "This day is open ✨ Add the first task and it can take shape."} action={<Button onClick={() => setAdding(true)}>+ Add now</Button>} /> : null}
+      {!closing && plans.length ? (
         <div className="grid gap-4 lg:grid-cols-2">
           {timeline.length ? (
             <Card>
               <h2 className="font-heading text-xl">Schedule</h2>
               {timeline.map((item, index) => {
                 const overlap = timeline.some((other, otherIndex) => otherIndex !== index && timesOverlap(item.start, item.end, other.start, other.end));
-                return row(item.kind, item.id, item.title, `${formatTime(item.start)}${item.end ? ` – ${formatTime(item.end)}` : ""}${overlap ? " · overlaps another plan" : ""}`, item.done);
+                return row(item, `${item.start ? formatTime(item.start) : "All day"}${item.end ? ` – ${formatTime(item.end)}` : ""}${overlap ? " · overlaps another plan" : ""}`);
               })}
             </Card>
           ) : null}
           {anytime.length ? (
             <Card>
               <h2 className="font-heading text-xl">Anytime</h2>
-              {anytime.map((task) => row("task", task.id, task.title, null, task.done))}
+              {anytime.map((item) => row(item, null))}
             </Card>
           ) : null}
           {tasks.length ? (
@@ -259,10 +274,8 @@ export function PlannerWeekScreen() {
   const billTotal = weekBills.reduce((sum, bill) => sum + bill.amount, 0);
   function dayItems(day: string) {
     return [
-      ...data.calendar_events.filter((event) => event.date === day).map((event) => ({ id: event.id, title: event.title, start: event.start, kind: "event" as const, tone: "sage", label: "Anytime" })),
-      ...data.appointments.filter((item) => item.date === day).map((item) => ({ id: item.id, title: item.title, start: item.start, kind: "appointment" as const, tone: "coral", label: "Anytime" })),
-      ...data.tasks.filter((task) => task.date === day).map((task) => ({ id: task.id, title: task.title, start: task.start, kind: "task" as const, tone: "gold", label: task.done ? "Done" : "Anytime" })),
-      ...allBills.filter((bill) => bill.due === day).map((bill) => ({ id: bill.id, title: bill.name, start: null, kind: "bill" as const, tone: "orchid", label: bill.paid ? "Paid" : "Bill due" })),
+      ...itemsOn(data, day).map((item) => ({ ...item, label: "Anytime" })),
+      ...allBills.filter((bill) => bill.due === day).map((bill) => ({ id: bill.id, title: bill.name, start: null, kind: "bill" as const, done: bill.paid, missed: false, label: bill.paid ? "Paid" : "Bill due" })),
     ].sort((a, b) => (a.start ?? "99").localeCompare(b.start ?? "99"));
   }
 
@@ -317,11 +330,7 @@ export function PlannerWeekScreen() {
               <span className="text-xs font-semibold text-[var(--ink-muted)]">{items.length} item{items.length === 1 ? "" : "s"}</span>
             </div>
             {items.map((item) => (
-              <button key={item.id} className="day-item w-full text-left" onClick={() => open(item.kind, item.id)}>
-                <span className={`dot ${item.tone}`} />
-                <span>{item.title}</span>
-                <span className="when">{item.start ? formatTime(item.start) : item.label}</span>
-              </button>
+              <ItemRow key={item.id} item={item} when={item.start ? formatTime(item.start) : item.label} onOpen={() => open(item.kind, item.id)} />
             ))}
             {!items.length ? <p className="py-2 text-sm text-[var(--muted)]">Nothing planned.</p> : null}
           </section>
@@ -376,17 +385,11 @@ export function PlannerMonthScreen() {
   }
 
   const dayRows = [
-    ...data.calendar_events.filter((event) => event.date === selected).map((event) => ({ kind: "event" as const, id: event.id, title: event.title, start: event.start, note: "" })),
-    ...data.appointments.filter((item) => item.date === selected).map((item) => ({ kind: "appointment" as const, id: item.id, title: item.title, start: item.start, note: "" })),
-    ...data.tasks.filter((task) => task.date === selected).map((task) => ({ kind: "task" as const, id: task.id, title: task.title, start: task.start, note: task.done ? "Done" : "" })),
-    ...monthBills.filter((bill) => bill.due === selected).map((bill) => ({ kind: "bill" as const, id: bill.id, title: bill.name, start: null, note: bill.paid ? "Paid" : "Bill due" })),
+    ...itemsOn(data, selected).map((item) => ({ ...item, note: "" })),
+    ...monthBills.filter((bill) => bill.due === selected).map((bill) => ({ kind: "bill" as const, id: bill.id, title: bill.name, start: null, done: bill.paid, missed: false, note: bill.paid ? "Paid" : "Bill due" })),
   ].sort((a, b) => (a.start ?? "99").localeCompare(b.start ?? "99"));
   const dayList = dayRows.map((item) => (
-    <button key={item.id} type="button" className="day-item w-full text-left" onClick={() => { setDayOpen(false); open(item.kind, item.id); }}>
-      <span className={`dot ${{ event: "sage", appointment: "coral", task: "gold", bill: "orchid" }[item.kind]}`} />
-      <span>{item.title}</span>
-      <span className="when">{item.note || formatTime(item.start)}</span>
-    </button>
+    <ItemRow key={item.id} item={item} when={item.note || formatTime(item.start)} onOpen={() => { setDayOpen(false); open(item.kind, item.id); }} />
   ));
 
   function goTo(next: string) {

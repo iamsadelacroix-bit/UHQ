@@ -21,7 +21,7 @@ test("Today shows the latest briefing and iPhone can open it from Today", async 
   await page.setViewportSize({ width: 390, height: 844 });
   await demo(page);
   await page.goto("/briefings");
-  await page.getByRole("button", { name: "Morning" }).click();
+  await page.getByRole("button", { name: "Morning", exact: true }).click();
   await expect(page.getByText(/Good morning, Alex\. Here is /)).toBeVisible();
   await page.goto("/today");
   const card = page.getByRole("region", { name: "Latest briefing" });

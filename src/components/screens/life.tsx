@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CalendarDays, Flower2, Home, MapPin, Pin, Sparkles, Star } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { addDays, formatShort, formatTime, minutesUntil } from "@/lib/dates";
+import { dayItems } from "@/lib/day";
 import { useToday } from "@/lib/clock";
 import { apiSend } from "@/lib/api-client";
 import { nowIso, uid } from "@/lib/ids";
@@ -17,6 +18,7 @@ import type { Appointment, BeautyItem, DesignSettings } from "@/lib/types";
 import { ConfirmButton, FormSheet } from "../form-sheet";
 import { HubPage } from "../hub-page";
 import { PictureSheet, StatementGuide } from "../vision-tools";
+import { PlanCheck } from "../plan-check";
 import { RoutineCard, RoutineEditor } from "../routines";
 import { Button, Card, Celebrate, Empty, Field, Modal, Pill, inputClass } from "../ui";
 import { COACH_DISCLAIMER, CRISIS_REPLY, coachSafetyReply } from "@/lib/coach-safety";
@@ -32,7 +34,8 @@ export function AppointmentsScreen() {
   const [filter, setFilter] = useState("All");
   const kinds = ["All", ...Array.from(new Set(upcoming.map((item) => item.kind)))];
   const shown = filter === "All" ? upcoming : upcoming.filter((item) => item.kind === filter);
-  const next = upcoming[0];
+  const settled = new Set(dayItems(data, today).filter((item) => item.done || item.missed).map((item) => item.id));
+  const next = upcoming.find((item) => !settled.has(item.id));
   const wait = next?.date === today ? minutesUntil(next.start, clock) : null;
   const waitLabel = next?.date === today
     ? wait == null ? "Today" : wait <= 0 ? "Happening now" : wait < 60 ? `In ${wait} min · Today` : `In ${Math.floor(wait / 60)} hour${Math.floor(wait / 60) === 1 ? "" : "s"} · Today`
@@ -83,6 +86,8 @@ export function AppointmentsScreen() {
 }
 
 function AppointmentCard({ item, onEdit, highlighted = false }: { item: Appointment; onEdit: () => void; highlighted?: boolean }) {
+  const { data } = useLife();
+  const plan = dayItems(data, item.date).find((row) => row.kind === "appointment" && row.id === item.id);
   const day = item.date.slice(8);
   const month = formatShort(item.date).split(" ")[0];
   const tone = item.kind === "Beauty" ? "coral" : item.kind === "Medical" ? "sky" : item.kind === "Work" ? "gold" : "sage";
@@ -93,7 +98,7 @@ function AppointmentCard({ item, onEdit, highlighted = false }: { item: Appointm
         <b>{day}</b>
       </div>
       <div className="min-w-0"><button type="button" className="w-full min-w-0 text-left" aria-label={`Open ${item.title}`} onClick={onEdit}>
-        <h2 className="text-[15px] font-bold leading-tight">{item.title}</h2>
+        <h2 className={`text-[15px] font-bold leading-tight ${plan?.done || plan?.missed ? "line-through opacity-60" : ""}`}>{item.title}</h2>
         <p className="text-xs text-[var(--ink-muted)]">{formatTime(item.start)} · {[item.provider, item.place].filter(Boolean).join(" · ") || "No place yet"}</p>
         <div className="mt-1 flex flex-wrap gap-1">
           <Pill>{item.kind}</Pill>
@@ -106,7 +111,7 @@ function AppointmentCard({ item, onEdit, highlighted = false }: { item: Appointm
           </a>
         ) : null}
       </div>
-      <button type="button" className="appt-more" aria-label={`Edit ${item.title}`} onClick={onEdit}>›</button>
+      {plan ? <PlanCheck item={plan} className="plan-check" /> : null}
     </article>
   );
 }

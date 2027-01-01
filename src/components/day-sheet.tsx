@@ -1,23 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { Check, ChevronRight } from "lucide-react";
-import { formatTime } from "@/lib/dates";
-import { itemHref, type DayItem, type DaySchedule } from "@/lib/day";
+import { ChevronRight } from "lucide-react";
+import { itemHref, type DaySchedule } from "@/lib/day";
+import { PlanCheck, planTime } from "./plan-check";
 import { Button, Modal } from "./ui";
 
-function when(item: DayItem) {
-  if (!item.start) return "Anytime";
-  return item.end ? `${formatTime(item.start)} – ${formatTime(item.end)}` : formatTime(item.start);
-}
-
 /** The whole of today, opened from the card on the dashboard and closed back to it. */
-export function DaySheet({ open, onClose, date, schedule, onToggleTask }: {
+export function DaySheet({ open, onClose, date, schedule }: {
   open: boolean;
   onClose: () => void;
   date: string;
   schedule: DaySchedule;
-  onToggleTask: (id: string) => void;
 }) {
   const groups = [
     { title: "Happening now", items: schedule.now, tone: "now" },
@@ -34,15 +28,11 @@ export function DaySheet({ open, onClose, date, schedule, onToggleTask }: {
           <ul>
             {group.items.map((item) => (
               <li key={`${item.kind}-${item.id}`} className="day-row">
-                {item.kind === "task" ? (
-                  <button type="button" className="check-hit" role="checkbox" aria-checked={item.done} aria-label={`Mark ${item.title} done`} onClick={() => onToggleTask(item.id)}>
-                    <span className={`check-circle ${item.done ? "done" : ""}`}>{item.done ? <Check size={14} /> : null}</span>
-                  </button>
-                ) : <span className="day-dot" aria-hidden />}
+                <PlanCheck item={item} />
                 <Link href={itemHref(item.kind, item.id, date)} className="day-open">
                   <span className="min-w-0">
-                    <span className={`day-title ${item.done ? "done" : ""}`}>{item.title}</span>
-                    <span className="day-meta">{when(item)} · {item.place}</span>
+                    <span className={`day-title ${item.done || item.missed ? "done" : ""}`}>{item.title}</span>
+                    <span className="day-meta">{item.missed ? "Didn’t happen" : planTime(item)} · {item.place}</span>
                   </span>
                   <ChevronRight size={18} aria-hidden />
                 </Link>

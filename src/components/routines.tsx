@@ -3,7 +3,7 @@
 import { Check, ChevronDown, X } from "lucide-react";
 import { useState } from "react";
 import { useToday } from "@/lib/clock";
-import { draftFrom, hideReset, progressOf, removeRoutine, resetSlots, RESETS, saveRoutine, toggleStep, whenLabel, type ResetSlot, type RoutineDraft } from "@/lib/routines";
+import { DAY_ROUTINES, dayRoutine, dayRoutineDraft, draftFrom, hideReset, progressOf, removeRoutine, resetSlots, RESETS, saveDayRoutine, saveRoutine, toggleStep, whenLabel, type DaySlot, type ResetSlot, type RoutineDraft } from "@/lib/routines";
 import { useLife } from "@/lib/store";
 import type { Routine } from "@/lib/types";
 import { Button, Field, Modal, inputClass } from "./ui";
@@ -43,7 +43,7 @@ export function RoutineCard({ routine, label, onEdit, startOpen }: { routine: Ro
 
 const DAY_CHIPS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function RoutineEditor({ start, slot, onClose }: { start: RoutineDraft; slot?: ResetSlot; onClose: () => void }) {
+export function RoutineEditor({ start, slot, daySlot, onClose }: { start: RoutineDraft; slot?: ResetSlot; daySlot?: DaySlot; onClose: () => void }) {
   const { update } = useLife();
   const [form, setForm] = useState<RoutineDraft>({ ...start, steps: start.steps.length ? start.steps : [{ title: "" }] });
   const [problem, setProblem] = useState("");
@@ -56,7 +56,10 @@ export function RoutineEditor({ start, slot, onClose }: { start: RoutineDraft; s
   function save() {
     if (!form.title.trim()) return setProblem("Give it a name first.");
     if (!form.steps.some((item) => item.title.trim())) return setProblem("Add at least one step.");
-    update((draft) => { saveRoutine(draft, form, slot); });
+    update((draft) => {
+      if (daySlot) saveDayRoutine(draft, daySlot, form);
+      else saveRoutine(draft, form, slot);
+    });
     onClose();
   }
 
@@ -92,7 +95,7 @@ export function RoutineEditor({ start, slot, onClose }: { start: RoutineDraft; s
             })}
           </div>
         </div>
-        {slot ? null : (
+        {slot || daySlot ? null : (
           <Field label="It’s for">
             <select className={inputClass} value={form.area} onChange={(event) => setForm({ ...form, area: event.target.value as Routine["area"] })}>
               <option value="home">My home</option><option value="care">My body</option>
@@ -115,6 +118,28 @@ export function RoutineEditor({ start, slot, onClose }: { start: RoutineDraft; s
         ) : <Button variant="ghost" onClick={() => setRemoving(true)}>Remove this routine</Button>) : null}
       </form>
     </Modal>
+  );
+}
+
+/** The routine that starts or ends the day, or a one-tap way to begin one. Nothing shows on days it does not run. */
+export function DayRoutineCard({ slot }: { slot: DaySlot }) {
+  const { data, update } = useLife();
+  const { today } = useToday();
+  const [editing, setEditing] = useState<RoutineDraft | null>(null);
+  const routine = dayRoutine(data, slot);
+  const start = DAY_ROUTINES[slot];
+  const editor = editing ? <RoutineEditor start={editing} daySlot={slot} onClose={() => setEditing(null)} /> : null;
+  if (routine) return progressOf(data, routine, today).due ? <><RoutineCard routine={routine} onEdit={() => setEditing(draftFrom({ data, routine }))} />{editor}</> : editor;
+  return (
+    <section className="routine-card" aria-label={start.title}>
+      <h2 className="routine-title">{start.title}</h2>
+      <p className="mt-1 text-sm">{start.steps.join(", ")}. You can change any of it.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button aria-label={`Start ${start.title}`} onClick={() => update((draft) => saveDayRoutine(draft, slot, dayRoutineDraft(slot)))}>Use this</Button>
+        <Button variant="soft" aria-label={`Make my own ${start.title}`} onClick={() => setEditing(dayRoutineDraft(slot))}>Make my own</Button>
+      </div>
+      {editor}
+    </section>
   );
 }
 

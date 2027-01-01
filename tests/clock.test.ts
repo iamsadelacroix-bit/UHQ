@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { briefingTypeForHour, generateBriefing } from "../src/lib/briefings";
+import { briefingTypeForClock, generateBriefing } from "../src/lib/briefings";
 import { sampleData } from "../src/lib/sample";
 import { countdownLabel, formatClock, greeting, hourInZone, minutesUntil, nowTime, todayISO } from "../src/lib/dates";
 
@@ -20,7 +20,8 @@ describe("live clock", () => {
     expect(nowTime(later, "America/New_York")).toBe("22:49");
     expect(greeting(later, "America/New_York")).toBe("Good night");
     expect(formatClock(later, "America/New_York")).toBe("10:49 PM");
-    expect(briefingTypeForHour(hourInZone(later, "America/New_York"), 3)).toBe("afternoon");
+    expect(briefingTypeForClock(nowTime(later, "America/New_York"))).toBe("afternoon");
+    expect(briefingTypeForClock("14:00")).toBe("morning");
   });
 
   it("rolls the day and greeting forward in the user's own zone", () => {
@@ -37,10 +38,12 @@ describe("live clock", () => {
     expect(countdownLabel(minutesUntil("21:15", "22:49"))).toBe("now");
   });
 
-  it("updates the afternoon briefing from the mocked clock", () => {
+  it("writes the evening briefing from what is still open", () => {
     const data = sampleData("2026-12-30");
     expect(generateBriefing(data, "afternoon", "2026-12-30", "19:03")).toContain("9:15 PM Evening walk");
-    expect(generateBriefing(data, "afternoon", "2026-12-30", "22:49")).toContain("No later events.");
+    expect(generateBriefing(data, "afternoon", "2026-12-30", "19:03")).toContain("Good evening, Alex.");
+    data.tasks.find((task) => task.title === "Evening walk")!.done = true;
+    expect(generateBriefing(data, "afternoon", "2026-12-30", "22:49")).not.toContain("Evening walk");
     expect(generateBriefing(data, "morning", "2026-12-31", "08:10")).toContain("Here is Dec 31");
   });
 });

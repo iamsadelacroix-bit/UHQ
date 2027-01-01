@@ -30,6 +30,13 @@ test("a big linked calendar is saved to the account and fully removed again", as
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByRole("button", { name: "Open Linked plan 0", exact: true })).toBeVisible();
+  const tick = page.getByRole("checkbox", { name: "Mark Linked plan 0 done", exact: true });
+  const ticked = page.waitForResponse((response) => response.url().includes("/api/data") && response.request().method() !== "GET");
+  await tick.click();
+  expect((await ticked).ok()).toBe(true);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(tick).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: /^Big · Updated/ }).click();
   await page.getByRole("button", { name: "Remove Big" }).click();
   const removed = page.waitForResponse((response) => response.url().includes("/api/data") && response.request().method() !== "GET");

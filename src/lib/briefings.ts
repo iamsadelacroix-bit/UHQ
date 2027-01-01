@@ -1,71 +1,106 @@
 import { addDays, formatShort, formatTime, nowTime, todayISO } from "./dates";
+import { dayItems, EVENING, type DayItem } from "./day";
 import { formatMoney, nextPayday, safeToSpend, unpaidBills } from "./money";
-import type { BriefingType, LifeData } from "./types";
+import { choresOn, dayRoutine, progressOf } from "./routines";
+import type { BriefingType, LifeData, Routine, Task } from "./types";
 
-function line(label: string, value: string | null | undefined): string {
-  if (!value) return `${label}: Not available right now.`;
+export const BRIEFING_NAMES: Record<BriefingType, string> = { morning: "Morning", afternoon: "Evening", sunday: "Sunday roundup" };
+
+function line(label: string, value: string): string {
   return `${label}: ${value}`;
 }
 
-export function briefingTypeForHour(hour: number, weekday: number, times?: { afternoon?: string; sunday?: string }): BriefingType {
-  const afternoon = Number((times?.afternoon ?? "14:00").slice(0, 2));
-  const sunday = Number((times?.sunday ?? "10:00").slice(0, 2));
-  if (weekday === 0 && hour >= sunday) return "sunday";
-  if (hour >= afternoon) return "afternoon";
-  return "morning";
+/** Which briefing fits this moment. The evening one is stored as "afternoon", its name before it moved. */
+export function briefingTypeForClock(clock: string): "morning" | "afternoon" {
+  return clock >= EVENING ? "afternoon" : "morning";
+}
+
+export interface Briefing {
+  hello: string;
+  /** The morning or night routine, when there is one that runs today. */
+  routine: Routine | null;
+  /** Everything with a time, and everything on the calendar, in order. */
+  schedule: DayItem[];
+  priorities: Task[];
+  /** Tasks for today without a time that are not already a priority. */
+  tasks: DayItem[];
+  chores: Routine[];
+  bills: ReturnType<typeof unpaidBills>;
+  spend: string;
+  payday: string;
+  email: number;
+  water: number;
+}
+
+/** What a briefing holds right now. The screen, Today and the saved text are all written from this. */
+export function briefingFor(data: LifeData, type: "morning" | "afternoon", today: string, clock: string): Briefing {
+  const hide = data.settings.hide_amounts;
+  const name = data.settings.display_name || "there";
+  const evening = type === "afternoon";
+  const items = dayItems(data, today);
+  const schedule = items.filter((item) => item.start || item.kind !== "task").sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
+  const chosen = data.priorities.find((item) => item.date === today)?.task_ids ?? [];
+  const priorities = chosen.map((id) => data.tasks.find((task) => task.id === id)).filter((task): task is Task => Boolean(task));
+  const loose = items.filter((item) => item.kind === "task" && !item.start);
+  const due = data.tasks.filter((task) => task.due_date === today && task.date !== null && task.date !== today)
+    .map((task): DayItem => ({ id: task.id, title: task.title, start: null, end: null, place: task.notes, kind: "task", done: task.done, missed: false }));
+  const spend = safeToSpend(data, today);
+  const payday = nextPayday(data.settings, today);
+  const routine = dayRoutine(data, evening ? "night" : "morning");
+  return {
+    hello: evening
+      ? `Good ${clock >= EVENING || clock < "12:00" ? "evening" : "afternoon"}, ${name}. Here is what is left for ${formatShort(today)}.`
+      : `Good morning, ${name}. Here is ${formatShort(today)}.`,
+    routine: routine && progressOf(data, routine, today).due ? routine : null,
+    schedule,
+    priorities,
+    tasks: [...loose, ...due].filter((item) => evening || !chosen.includes(item.id)),
+    chores: choresOn(data, today),
+    bills: unpaidBills(data.bills, today).filter((bill) => bill.due <= addDays(today, 3)),
+    spend: spend.amount == null ? "Set your payday to see this" : spend.overBy ? `$0, over plan by ${formatMoney(spend.overBy, hide)}` : formatMoney(spend.amount, hide),
+    payday: payday ? formatShort(payday) : "Not set",
+    email: data.email_cache.filter((email) => email.important && !email.handled).length,
+    water: data.water_logs.filter((item) => item.date === today).reduce((sum, item) => sum + item.amount, 0),
+  };
+}
+
+function planned(item: DayItem): string {
+  return `${item.start ? `${formatTime(item.start)} ` : ""}${item.title}`;
 }
 
 export function generateBriefing(data: LifeData, type: BriefingType, today = todayISO(), clock = nowTime()): string {
   const hide = data.settings.hide_amounts;
-  const name = data.settings.display_name || "there";
-  const events = data.calendar_events.filter((event) => event.date === today);
-  const tasks = data.tasks.filter((task) => !task.done && (task.date === today || task.due_date === today));
-  const priorities = data.priorities.find((item) => item.date === today);
-  const priorityTitles = (priorities?.task_ids ?? [])
-    .map((id) => data.tasks.find((task) => task.id === id)?.title)
-    .filter(Boolean);
-  const billsSoon = unpaidBills(data.bills, today).filter((bill) => bill.due <= addDays(today, 3));
-  const spend = safeToSpend(data, today);
-  const payday = nextPayday(data.settings, today);
-  const important = data.email_cache.filter((email) => email.important && !email.handled);
-  const yesterday = data.checkins.find((item) => item.date === addDays(today, -1));
-  const todayCheckin = data.checkins.find((item) => item.date === today);
-  const water = data.water_logs.filter((item) => item.date === today).reduce((sum, item) => sum + item.amount, 0);
 
-  if (type === "morning") {
+  if (type !== "sunday") {
+    const brief = briefingFor(data, type, today, clock);
+    const open = <T extends { done: boolean; missed?: boolean }>(list: T[]) => list.filter((item) => !item.done && !item.missed);
+    const schedule = open(brief.schedule).map(planned);
+    if (type === "morning") {
+      const yesterday = data.checkins.find((item) => item.date === addDays(today, -1));
+      const tasks = open(brief.tasks);
+      const plan = [...(brief.routine ? [brief.routine.title] : []), ...schedule];
+      return [
+        brief.hello,
+        line("Schedule", plan.length ? plan.join("; ") : "Nothing on the calendar."),
+        line("Top priorities", brief.priorities.length ? brief.priorities.map((task) => task.title).join(", ") : "None chosen yet."),
+        tasks.length ? line("Due today", tasks.map((task) => task.title).join(", ")) : "",
+        brief.bills.length ? line("Bills in 3 days", brief.bills.map((bill) => `${bill.name} ${formatMoney(bill.amount, hide)}`).join(", ")) : "",
+        line("Safe to spend today", `${brief.spend}.`),
+        line("Next payday", `${brief.payday}.`),
+        line("Important email", brief.email ? `${brief.email} waiting.` : "None waiting."),
+        yesterday ? `Yesterday: mood ${yesterday.mood}/5, sleep ${yesterday.sleep_hours} hours.` : "",
+      ].filter(Boolean).join("\n");
+    }
+    const tasks = open(brief.tasks);
+    const chores = brief.chores.filter((routine) => !progressOf(data, routine, today).complete);
     return [
-      `Good morning, ${name}. Here is ${formatShort(today)}.`,
-      line("Schedule", events.length ? events.map((event) => `${formatTime(event.start)} ${event.title}`).join("; ") : "Nothing on the calendar."),
-      line("Top priorities", priorityTitles.length ? priorityTitles.join(", ") : "None chosen yet."),
-      line("Due today", tasks.length ? tasks.map((task) => task.title).join(", ") : "No tasks due."),
-      line("Bills in 3 days", billsSoon.length ? billsSoon.map((bill) => `${bill.name} ${formatMoney(bill.amount, hide)}`).join(", ") : "None."),
-      spend.amount == null
-        ? "Safe to spend: Set your payday to calculate this."
-        : spend.overBy
-          ? `Safe to spend: $0, over plan by ${formatMoney(spend.overBy, hide)}.`
-          : `Safe to spend today: ${formatMoney(spend.amount, hide)}.`,
-      payday ? `Next payday: ${formatShort(payday)}.` : "Next payday: not set.",
-      line("Important email", important.length ? `${important.length} waiting` : "None waiting."),
-      yesterday
-        ? `Yesterday: mood ${yesterday.mood}/5, sleep ${yesterday.sleep_hours} hours.`
-        : "Yesterday's check-in is missing. A short check-in today would help.",
-    ].join("\n");
-  }
-
-  if (type === "afternoon") {
-    const left = tasks.filter((task) => !task.done);
-    const timed = [
-      ...events.map((event) => ({ title: event.title, start: event.start })),
-      ...tasks.filter((task) => task.start).map((task) => ({ title: task.title, start: task.start })),
-    ].sort((a, b) => (a.start ?? "").localeCompare(b.start ?? ""));
-    const nextEvent = timed.find((event) => (event.start ?? "23:59") >= clock);
-    return [
-      `Afternoon check, ${name}.`,
-      line("Still open today", left.length ? left.map((task) => task.title).join(", ") : "Nothing left on today's list."),
-      line("Next event", nextEvent ? `${formatTime(nextEvent.start)} ${nextEvent.title}` : "No later events."),
-      `Water so far: ${water} of ${data.settings.water_goal} ${data.settings.water_unit}.`,
-      todayCheckin ? "Today's check-in is saved." : "One nudge: a 30-second check-in is still open.",
-    ].join("\n");
+      brief.hello,
+      line("Schedule for today", schedule.length ? schedule.join("; ") : "All checked off."),
+      tasks.length ? line("Still open today", tasks.map((task) => task.title).join(", ")) : "",
+      brief.routine ? line(brief.routine.title, progressOf(data, brief.routine, today).complete ? "Done." : progressOf(data, brief.routine, today).steps.filter((step) => !step.done).map((step) => step.title).join(", ")) : "",
+      chores.length ? line("Around the house and for you", chores.map((routine) => routine.title).join(", ")) : "",
+      `Water so far: ${brief.water} of ${data.settings.water_goal} ${data.settings.water_unit}.`,
+    ].filter(Boolean).join("\n");
   }
 
   const weekStart = addDays(today, -6);

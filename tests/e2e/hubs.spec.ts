@@ -41,7 +41,7 @@ test("every hub opens and the main create flow works", async ({ page }) => {
   await page.getByRole("button", { name: "60 days" }).click();
 
   await page.goto("/briefings");
-  await page.getByRole("button", { name: "Morning" }).click();
+  await page.getByRole("button", { name: "Morning", exact: true }).click();
   await expect(page.getByText(/Good morning, Alex\. Here is /)).toBeVisible();
 
   await page.goto("/career");

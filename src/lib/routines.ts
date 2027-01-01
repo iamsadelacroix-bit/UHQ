@@ -10,6 +10,14 @@ export const RESETS: Record<ResetSlot, { label: string; title: string; steps: st
   home: { label: "For your home", title: "Sunday house reset", steps: ["Clear the sink", "Plan the week", "Restock basics"] },
 };
 
+export type DaySlot = "morning" | "night";
+
+/** What the morning and night routines start from. Every part of it can be changed. */
+export const DAY_ROUTINES: Record<DaySlot, { title: string; steps: string[]; looksLike: RegExp }> = {
+  morning: { title: "Morning routine", steps: ["Drink a glass of water", "Make the bed", "Wash up and get dressed", "Look over today’s plan"], looksLike: /\bmorning\b|\bwake/i },
+  night: { title: "Night routine", steps: ["Tidy up for 10 minutes", "Lay out tomorrow’s clothes", "Wash up and brush teeth", "Look at tomorrow’s plan"], looksLike: /\bnight|\bevening\b|\bbed\s?time\b|\bwind.?down\b/i },
+};
+
 export interface RoutineDraft {
   id?: string;
   title: string;
@@ -91,6 +99,28 @@ export function resetSlots(data: LifeData): { slot: ResetSlot; routine: Routine 
       ?? null;
     return { slot, routine, hidden: !routine && chosen[slot] === "none" };
   });
+}
+
+/** The routine that starts or ends the day: the one the person set up here, else a daily one that is named like it. */
+export function dayRoutine(data: LifeData, slot: DaySlot): Routine | null {
+  return data.routines.find((row) => row.id === data.settings.prefs.dayRoutines?.[slot])
+    ?? data.routines.find((row) => row.cadence === "daily" && DAY_ROUTINES[slot].looksLike.test(row.title))
+    ?? null;
+}
+
+export function saveDayRoutine(draft: LifeData, slot: DaySlot, input: RoutineDraft) {
+  const id = saveRoutine(draft, input);
+  draft.settings.prefs.dayRoutines = { ...draft.settings.prefs.dayRoutines, [slot]: id };
+}
+
+export function dayRoutineDraft(slot: DaySlot): RoutineDraft {
+  return { title: DAY_ROUTINES[slot].title, area: "care", cadence: "daily", weekdays: [], steps: DAY_ROUTINES[slot].steps.map((title) => ({ title })) };
+}
+
+/** Tidying, resets and anything else due today besides the morning and night routines. */
+export function choresOn(data: LifeData, today: string): Routine[] {
+  const own = new Set([dayRoutine(data, "morning")?.id, dayRoutine(data, "night")?.id]);
+  return data.routines.filter((row) => !own.has(row.id) && routineDueOn(row, today));
 }
 
 export function hideReset(draft: LifeData, slot: ResetSlot) {

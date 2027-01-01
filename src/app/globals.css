@@ -1863,3 +1863,17 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, te
 .connect-steps li::marker { font-weight: 700; color: var(--brand-deep); }
 .date-jump { display: flex; gap: 8px; margin-bottom: 12px; }
 .date-jump select { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--ink); font-size: 16px; font-weight: 600; }
+
+/* Briefings and the closing shift */
+.brief-hello { font-family: var(--font-display); font-size: 23px; line-height: 1.25; font-weight: 700; margin-bottom: 14px; }
+.brief-fact { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; font-size: 16px; border-bottom: 1px solid var(--border-subtle); }
+.brief-fact:last-child { border-bottom: 0; }
+.brief-fact > span:last-child { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; text-align: right; }
+.brief-fact svg { flex-shrink: 0; }
+.brief-fact.card { padding: 6px 16px; border: var(--card-border-width) solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); box-shadow: var(--shadow-card); font-weight: 650; }
+.brief-card .brief-fact { margin-top: 10px; border-top: 1px solid var(--border-subtle); border-bottom: 0; }
+.brief-water { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.day-line { display: flex; align-items: center; }
+.day-line .day-item { min-width: 0; }
+.close-alt { flex-shrink: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 999px; background: none; color: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.close-row { flex-direction: column; align-items: flex-start; gap: 6px; }

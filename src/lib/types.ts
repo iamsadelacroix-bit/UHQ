@@ -577,6 +577,18 @@ export interface Prefs {
   keepBackSet?: boolean;
   /** Setup cards the person put away. */
   hiddenCards?: string[];
+  /** Calendar plans and appointments that were checked off, or marked as not happening. Tasks keep their own tick. */
+  planMarks?: PlanMark[];
+  /** Which routines start and end the day. */
+  dayRoutines?: { morning?: string; night?: string };
+}
+
+export interface PlanMark {
+  /** The plan it belongs to: the calendar's own id when there is one, so it survives a calendar update. */
+  key: string;
+  /** The day it was checked off for. A plan that moves to another day starts open again. */
+  date: string;
+  missed?: boolean;
 }
 
 export interface Appointment {

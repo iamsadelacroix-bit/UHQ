@@ -8,7 +8,8 @@ import { useClock } from "@/lib/clock";
 import { checkinStreak } from "@/lib/habits";
 import { nowIso, uid } from "@/lib/ids";
 import { beautyDueSoon, careThisWeek } from "@/lib/life";
-import { daySchedule, endMinutes, itemHref } from "@/lib/day";
+import { BRIEFING_NAMES, briefingTypeForClock, generateBriefing } from "@/lib/briefings";
+import { daySchedule, endMinutes, itemHref, openItems } from "@/lib/day";
 import { mealTypeForClock } from "@/lib/meals";
 import { formatMoney, nextPayday, parseAmount, safeToSpend, unpaidBills, spendingAccountId } from "@/lib/money";
 import { useLife } from "@/lib/store";
@@ -68,7 +69,7 @@ export function TodayScreen() {
   const midnight = look === "midnight";
   const scrapbook = look === "stickers";
   const schedule = daySchedule(data, today, clock);
-  const upcoming = schedule.later.filter((item) => !item.done);
+  const upcoming = schedule.later.filter((item) => !item.done && !item.missed);
   const current = schedule.now.at(-1) ?? null;
   const next = current ?? upcoming[0] ?? null;
   const later = current ? upcoming[0] : upcoming[1] ?? null;
@@ -97,8 +98,11 @@ export function TodayScreen() {
   const goals = data.goals.filter((goal) => goal.pinned).slice(0, 2);
   const notes = data.brain_dump.filter((item) => !item.done).slice(0, 2);
   const appointments = data.appointments.filter((item) => item.date >= today).sort((a, b) => `${a.date}${a.start ?? ""}`.localeCompare(`${b.date}${b.start ?? ""}`)).slice(0, 3);
-  const latestBriefing = [...data.briefings].sort((a, b) => `${b.date}${b.updated_at}`.localeCompare(`${a.date}${a.updated_at}`))[0] ?? null;
-  const briefingPreview = latestBriefing?.generated_text.split("\n").filter(Boolean).slice(0, 2).join(" ") ?? "";
+  const briefingType = briefingTypeForClock(clock);
+  const briefingPreview = generateBriefing(data, briefingType, today, clock).split("\n").slice(0, 2).join(" ");
+  const unread = data.briefings.some((item) => item.date === today && !item.read_at);
+  const yesterdayOpen = openItems(data, addDays(today, -1)).length;
+  const todayOpen = openItems(data, today).length;
   const checking = data.accounts.find((account) => account.type === "checking");
   const [dayOpen, setDayOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -383,17 +387,19 @@ export function TodayScreen() {
     </section>
   );
 
-  const briefingHref = latestBriefing ? `/briefings?item=${encodeURIComponent(latestBriefing.id)}` : "/briefings";
   const briefingCard = (
     <section className="brief-card" aria-label="Latest briefing">
-      <Link href={briefingHref} className="dash-card press" aria-label="Read full briefing">
+      <Link href={`/briefings?type=${briefingType === "afternoon" ? "evening" : "morning"}`} className="dash-card press" aria-label="Read full briefing">
         <div className="sec-head tight">
           <h2 className="sec-title sm">Briefing</h2>
-          <span className="sec-meta dash-affordance">{latestBriefing && !latestBriefing.read_at ? "Unread" : latestBriefing ? (latestBriefing.type === "afternoon" ? "2 PM" : latestBriefing.type) : "Today"} <ChevronRight size={14} aria-hidden /></span>
+          <span className="sec-meta dash-affordance">{unread ? "Unread" : BRIEFING_NAMES[briefingType]} <ChevronRight size={14} aria-hidden /></span>
         </div>
-        <p className="brief-card-copy">{briefingPreview || "Your latest briefing will land here, ready whenever you are."}</p>
+        <p className="brief-card-copy">{briefingPreview}</p>
         <span className="brief-card-link">Read full briefing</span>
       </Link>
+      {yesterdayOpen || (todayOpen && briefingType === "afternoon") ? (
+        <Link href="/planner" className="brief-fact"><span>Close out {yesterdayOpen ? "yesterday" : "today"}</span><span>{yesterdayOpen || todayOpen} left <ChevronRight size={16} aria-hidden /></span></Link>
+      ) : null}
       {calendarLinked ? null : (
         <div className="brief-connect">
           <p className="text-sm">Your calendar isn’t linked yet, so your briefing can’t see your plans.</p>
@@ -667,7 +673,7 @@ export function TodayScreen() {
         </EditPanel>
       ) : null}
       {undo ? <div className="lhq-toast" role="status"><span>{undo.label}</span><button type="button" onClick={() => { undo.restore(); setUndo(null); }}>Undo</button></div> : toast ? <div className="lhq-toast" role="status">{toast}</div> : null}
-      <DaySheet open={dayOpen} onClose={() => setDayOpen(false)} date={today} schedule={schedule} onToggleTask={toggleTask} />
+      <DaySheet open={dayOpen} onClose={() => setDayOpen(false)} date={today} schedule={schedule} />
       <Modal title="Connect your calendar" open={calendarOpen} onClose={() => setCalendarOpen(false)}><CalendarConnect /></Modal>
       <Modal title="What can I spend each day?" open={planOpen} onClose={() => setPlanOpen(false)}><SpendSetupForm onDone={() => { setPlanOpen(false); setToast("Your daily amount is ready"); }} /></Modal>
       <Modal title={editingMeal ? "Edit meal" : "Log a meal"} open={mealOpen} onClose={() => setMealOpen(false)}>
